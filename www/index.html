@@ -3,41 +3,53 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#1d2145">
+  <meta name="theme-color" content="#07090e">
   <title>Hitung rakaat</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body data-sholat="subuh">
   <main class="app">
     <header>
-      <h1>Hitung rakaat</h1>
+      <h1><i></i>Hitung rakaat</h1>
       <nav class="pilih" id="pilih" aria-label="Pilih sholat"></nav>
-      <button id="btnKamera" class="btn-kamera" type="button" aria-pressed="false">Aktifkan deteksi kamera</button>
     </header>
 
     <section class="kamera" id="kamera" hidden>
       <div class="layar" id="layar" hidden>
         <video id="video" playsinline muted></video>
         <canvas id="overlay"></canvas>
+        <b class="s1"></b><b class="s2"></b><b class="s3"></b><b class="s4"></b>
       </div>
       <p class="info" id="infoKamera" aria-live="polite"></p>
-      <p class="debug" id="debugKamera"></p>
     </section>
 
     <section class="tengah">
-      <button id="tap" class="tap" type="button" aria-describedby="status">
-        <span class="angka" id="angka">0</span>
-        <span class="dari" id="dari">dari 2 rakaat</span>
-      </button>
-      <div class="titik" id="titik" aria-hidden="true"></div>
+      <div class="cincin" id="cincinWrap" role="img" aria-label="Rakaat 0">
+        <svg viewBox="0 0 200 200" id="cincin" aria-hidden="true"></svg>
+        <div class="pusat">
+          <span class="angka" id="angka">0</span>
+          <span class="dari" id="dari">dari 2 rakaat</span>
+        </div>
+      </div>
+      <div class="postur" id="postur" data-postur=""><i></i><span id="teksPostur">Kamera mati</span></div>
       <p class="status" id="status" aria-live="polite"></p>
+      <p class="debug" id="debugKamera"></p>
     </section>
 
     <footer>
-      <button id="undo" class="kecil" type="button">Kurangi satu</button>
-      <button id="reset" class="kecil" type="button">Ulangi dari awal</button>
+      <div class="hadap" role="group" aria-label="Pilih kamera">
+        <button id="hadapDepan" type="button" aria-pressed="true">Kamera depan</button>
+        <button id="hadapBelakang" type="button" aria-pressed="false">Kamera belakang</button>
+      </div>
+      <button id="btnKamera" class="mulai" type="button" aria-pressed="false">Mulai deteksi</button>
+      <div class="koreksi">
+        <button id="undo" type="button">Kurangi satu</button>
+        <button id="reset" type="button">Ulangi</button>
+        <button id="btnSuara" type="button" aria-pressed="true">Suara: nyala</button>
+      </div>
     </footer>
   </main>
+  <script src="suara.js"></script>
   <script src="kamera.js"></script>
   <script src="app.js"></script>
 </body>

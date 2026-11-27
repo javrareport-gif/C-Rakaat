@@ -4,8 +4,10 @@ Aplikasi penghitung rakaat sholat. HTML + CSS + JS, dibungkus jadi APK pakai Cap
 
 Fitur:
 - Pilih Subuh (2), Dzuhur (4), Ashar (4), Maghrib (3), Isya (4)
-- Hitung manual: ketuk lingkaran besar tiap selesai satu rakaat
-- **Mode kamera**: HP ditaruh di samping, kamera mengenali gerakan dan menghitung rakaat sendiri
+- Hitungan sepenuhnya otomatis dari kamera: HP ditaruh di samping, gerakan dikenali dan rakaat dihitung sendiri
+- Bisa pilih kamera depan atau belakang (pilihan diingat)
+- Suara: tiap rakaat selesai bunyi "ting" sebanyak nomor rakaatnya (nada makin tinggi), rakaat terakhir ditutup akor
+- Alarm: kalau setelah rakaat terakhir terdeteksi ruku lagi, alarm bunyi dan layar memperingatkan. Suara bisa dimatikan
 - Pengingat tasyahud awal dan tasyahud akhir
 - Kurangi satu, ulangi dari awal
 - Hitungan tersimpan, getar saat hitung bertambah, layar tetap menyala
@@ -21,14 +23,16 @@ Posisi HP supaya akurat:
 - Jarak sekitar 1,5 sampai 2 meter, seluruh badan dari kepala sampai kaki harus terlihat, termasuk saat sujud.
 - Ruangan cukup terang, HP bersandar stabil.
 - Preview kecil dengan garis badan muncul di layar untuk membantu mengatur posisi.
-- Kalau hitungan meleset, ketuk lingkaran atau "Kurangi satu" untuk koreksi manual.
+- Kalau hitungan meleset, pakai tombol "Kurangi satu" untuk koreksi.
 
 Angka ambang pengenal gerakan ada di bagian `CFG` pada `www/kamera.js`. Itu tebakan awal dan perlu disetel.
 Saat mode kamera aktif, ada baris kecil `sudut / pinggul / kepala` di layar untuk membantu menyetel.
 
+Setelah rakaat terakhir selesai, kamera tetap berjaga sekitar 1 menit lalu mati sendiri.
+
 ## 1. Coba tampilan di browser
 
-Buka `www/index.html` langsung. Hitung manual langsung jalan. Mode kamera butuh langkah di bawah.
+Buka `www/index.html` langsung untuk melihat tampilan. Hitungan butuh mode kamera, jadi ikuti langkah di bawah.
 
 Untuk coba mode kamera di laptop (webcam):
 ```
@@ -78,6 +82,7 @@ www/index.html       halaman
 www/style.css        tampilan (warna ikut waktu sholat)
 www/app.js           logika hitung manual
 www/kamera.js        deteksi gerakan dan hitung otomatis
+www/suara.js         bunyi rakaat dan alarm (Web Audio, tanpa file suara)
 scripts/siapkan.js   salin library + unduh model kamera
 capacitor.config.json   nama dan id aplikasi
 ```

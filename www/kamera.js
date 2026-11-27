@@ -18,6 +18,11 @@
     hadap: 'user'       // 'user' = kamera depan, 'environment' = kamera belakang
   };
 
+  try {
+    var hadapTersimpan = localStorage.getItem('hitung-rakaat:hadap');
+    if (hadapTersimpan === 'user' || hadapTersimpan === 'environment') CFG.hadap = hadapTersimpan;
+  } catch (e) { /* abaikan */ }
+
   // Titik tubuh MediaPipe: bahu, pinggul, lutut, pergelangan kaki
   var SISI = {
     kiri:  { s: 11, h: 23, k: 25, a: 27 },
@@ -31,6 +36,10 @@
   var elOverlay = document.getElementById('overlay');
   var elInfo = document.getElementById('infoKamera');
   var elDebug = document.getElementById('debugKamera');
+  var elPostur = document.getElementById('postur');
+  var elTeksPostur = document.getElementById('teksPostur');
+  var elDepan = document.getElementById('hadapDepan');
+  var elBelakang = document.getElementById('hadapBelakang');
   var ctx = elOverlay.getContext('2d');
 
   var landmarker = null;
@@ -41,6 +50,7 @@
   var lastTime = 0;
   var lastVideoTime = -1;
   var timerMati = 0;
+  var terakhirAlarm = 0;
 
   var kandidat = null;
   var sejak = 0;
@@ -50,10 +60,17 @@
   function info(t) { elInfo.textContent = t; }
   function debug(t) { elDebug.textContent = t; }
 
+  function postur(kode, teks) {
+    elPostur.setAttribute('data-postur', kode);
+    elTeksPostur.textContent = teks;
+  }
+
   function tampilan(on) {
     elBtn.setAttribute('aria-pressed', String(on));
-    elBtn.textContent = on ? 'Matikan deteksi kamera' : 'Aktifkan deteksi kamera';
+    elBtn.textContent = on ? 'Hentikan deteksi' : 'Mulai deteksi';
     document.body.classList.toggle('kamera-on', on);
+    if (!on) postur('', 'Kamera mati');
+    if (window.Rakaat) window.Rakaat.segarkan();
   }
 
   function tampilkanBox(denganLayar) {
@@ -122,6 +139,7 @@
     tampilkanBox(true);
     tampilan(true);
     info('Atur HP supaya seluruh badan terlihat dari samping.');
+    postur('cari', 'Mencari badan');
     rafId = requestAnimationFrame(loop);
   }
 
@@ -140,6 +158,7 @@
   }
 
   async function alihkan() {
+    if (window.Suara) window.Suara.buka(); // izinkan suara (ketukan pengguna)
     if (sibuk) return;
     if (aktif) { berhenti(); return; }
     sibuk = true;
@@ -211,6 +230,7 @@
 
     if (!lm) {
       info('Badan belum terlihat. Geser HP atau mundur sedikit.');
+      postur('cari', 'Mencari badan');
       debug('');
       return;
     }
@@ -221,6 +241,7 @@
 
     if (pilihan.vis < CFG.minTerlihat) {
       info('Badan belum terlihat utuh dari samping. Geser HP atau mundur sedikit.');
+      postur('cari', 'Badan belum utuh');
       debug('keterlihatan ' + pilihan.vis.toFixed(2));
       return;
     }
@@ -243,7 +264,8 @@
     var kepala = (a.y - n.y) * H / panjang;           // tinggi kepala dari kaki
 
     var label = klasifikasi(sudut, pinggul, kepala);
-    info(label ? 'Terdeteksi: ' + label : 'Terdeteksi: berpindah gerakan');
+    info('');
+    postur(label || 'pindah', label || 'Berpindah');
     debug('sudut ' + Math.round(sudut) + '  pinggul ' + pinggul.toFixed(1) +
           '  kepala ' + kepala.toFixed(1) + '  sujud ' + jumlahSujud + '/2');
     proses(label, now);
@@ -267,7 +289,16 @@
   // berdiri setelah sujud pertama, tetap dihitung satu rakaat.
   function saatStabil(label) {
     var R = window.Rakaat;
-    if (!R || R.selesai()) return;
+    if (!R) return;
+
+    // Rakaat sudah cukup: ruku lagi berarti rakaat berlebih
+    if (R.selesai()) {
+      if (label === 'ruku' && Date.now() - terakhirAlarm > 10000) {
+        terakhirAlarm = Date.now();
+        R.melebihi();
+      }
+      return;
+    }
 
     if (label === 'sujud') {
       jumlahSujud += 1;
@@ -280,12 +311,34 @@
       R.tambah(true);
     }
 
+    // Setelah selesai, kamera tetap berjaga 1 menit untuk mendeteksi rakaat berlebih
     if (R.selesai()) {
-      timerMati = setTimeout(berhenti, 3000);
+      clearTimeout(timerMati);
+      timerMati = setTimeout(berhenti, 60000);
     }
   }
 
   function resetSiklus() { jumlahSujud = 0; }
+
+  function tampilHadap() {
+    elDepan.setAttribute('aria-pressed', String(CFG.hadap === 'user'));
+    elBelakang.setAttribute('aria-pressed', String(CFG.hadap === 'environment'));
+  }
+
+  async function pilihHadap(h) {
+    if (CFG.hadap === h || sibuk) return;
+    CFG.hadap = h;
+    try { localStorage.setItem('hitung-rakaat:hadap', h); } catch (e) { /* abaikan */ }
+    tampilHadap();
+    if (aktif) {
+      berhenti();
+      await alihkan();
+    }
+  }
+
+  elDepan.addEventListener('click', function () { pilihHadap('user'); });
+  elBelakang.addEventListener('click', function () { pilihHadap('environment'); });
+  tampilHadap();
 
   elBtn.addEventListener('click', alihkan);
   document.addEventListener('visibilitychange', function () {
