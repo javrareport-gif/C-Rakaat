@@ -51,6 +51,8 @@
   var lastVideoTime = -1;
   var timerMati = 0;
   var terakhirAlarm = 0;
+  var sudahDuduk = false; // sudah duduk tasyahud akhir setelah rakaat terakhir?
+  var timerAlarm = 0;
 
   var kandidat = null;
   var sejak = 0;
@@ -67,7 +69,7 @@
 
   function tampilan(on) {
     elBtn.setAttribute('aria-pressed', String(on));
-    elBtn.textContent = on ? 'Hentikan deteksi' : 'Mulai deteksi';
+    document.getElementById('lblKamera').textContent = on ? 'Stop' : 'Mulai';
     document.body.classList.toggle('kamera-on', on);
     if (!on) postur('', 'Kamera mati');
     if (window.Rakaat) window.Rakaat.segarkan();
@@ -291,11 +293,21 @@
     var R = window.Rakaat;
     if (!R) return;
 
-    // Rakaat sudah cukup: ruku lagi berarti rakaat berlebih
+    // Rakaat terakhir sudah selesai. Seharusnya duduk tasyahud akhir.
+    // Kalau malah berdiri/ruku tanpa duduk, itu rakaat berlebih: alarm.
     if (R.selesai()) {
-      if (label === 'ruku' && Date.now() - terakhirAlarm > 10000) {
-        terakhirAlarm = Date.now();
-        R.melebihi();
+      if (label === 'duduk') {
+        sudahDuduk = true;
+        clearTimeout(timerAlarm);
+      } else if ((label === 'berdiri' || label === 'ruku') && !sudahDuduk &&
+                 Date.now() - terakhirAlarm > 10000) {
+        clearTimeout(timerAlarm);
+        // jeda singkat supaya peralihan sujud ke duduk tidak memicu alarm palsu
+        timerAlarm = setTimeout(function () {
+          if (sudahDuduk || !R.selesai() || stabil === 'duduk' || stabil === 'sujud') return;
+          terakhirAlarm = Date.now();
+          R.melebihi();
+        }, label === 'ruku' ? 0 : 350);
       }
       return;
     }
@@ -318,7 +330,7 @@
     }
   }
 
-  function resetSiklus() { jumlahSujud = 0; }
+  function resetSiklus() { jumlahSujud = 0; sudahDuduk = false; clearTimeout(timerAlarm); }
 
   function tampilHadap() {
     elDepan.setAttribute('aria-pressed', String(CFG.hadap === 'user'));

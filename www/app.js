@@ -119,9 +119,18 @@
     elWrap.classList.toggle('bahaya', bahaya);
     elStatus.classList.toggle('bahaya', bahaya);
     elStatus.textContent = bahaya
-      ? 'Melebihi! ' + sh.nama + ' hanya ' + sh.total + ' rakaat. Berhenti dan duduk.'
+      ? 'Rakaat berlebih! Kalau sudah terlanjur berdiri, lanjutkan rakaat ini lalu jangan lupa sujud sahwi (sunnah).'
       : teksStatus(sh, state.count);
     simpan();
+  }
+
+  function pilihSholat(id, getaran) {
+    if (state.sholat === id || !cari(id)) return;
+    state = { sholat: id, count: 0 };
+    hapusPeringatan();
+    resetSiklus();
+    if (getaran) getar(20);
+    render();
   }
 
   // Tombol pilihan sholat
@@ -130,14 +139,7 @@
     b.type = 'button';
     b.textContent = sh.nama;
     b.setAttribute('data-id', sh.id);
-    b.addEventListener('click', function () {
-      if (state.sholat === sh.id) return;
-      state = { sholat: sh.id, count: 0 };
-      hapusPeringatan();
-      resetSiklus();
-      getar(20);
-      render();
-    });
+    b.addEventListener('click', function () { pilihSholat(sh.id, true); });
     elPilih.appendChild(b);
   });
 
@@ -154,11 +156,11 @@
   // Dipanggil kamera saat terdeteksi rakaat berlebih
   function melebihi() {
     hapusPeringatan();
-    peringatanSampai = Date.now() + 8000;
+    peringatanSampai = Date.now() + 12000;
     timerPeringatan = setTimeout(function () {
       peringatanSampai = 0;
       render();
-    }, 8000);
+    }, 12000);
     if (window.Suara) window.Suara.alarm();
     getar([300, 120, 300, 120, 300]);
     render();
@@ -168,7 +170,10 @@
     tambah: tambah,
     melebihi: melebihi,
     selesai: function () { return state.count >= cari(state.sholat).total; },
-    segarkan: render
+    segarkan: render,
+    pilih: pilihSholat,
+    id: function () { return state.sholat; },
+    sedang: function () { var sh = cari(state.sholat); return state.count > 0 && state.count < sh.total; }
   };
 
   // Koreksi kalau kamera salah hitung
