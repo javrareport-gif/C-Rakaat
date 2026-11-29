@@ -9,6 +9,7 @@
   var elBtn = document.getElementById('btnSuara');
   var ctx = null;
   var master = null;
+  var buf = {}; // suara rakaat yang sudah di-decode (audio/rakaat-N.mp3), diputar lewat Web Audio
   var nyala = true;
   try { if (localStorage.getItem(KEY) === 'mati') nyala = false; } catch (e) { /* abaikan */ }
 
@@ -29,6 +30,7 @@
   }
 
   function mesin() {
+    if (jumlahSuara()) return 'file suara bawaan (' + jumlahSuara() + '/4 siap)';
     if (nativeTTS()) return 'TTS Android (plugin)';
     if (TTS && window.SpeechSynthesisUtterance) return 'TTS browser (bisa diam di WebView)';
     return 'tidak ada TTS, pakai nada';
@@ -47,9 +49,27 @@
         kom.connect(ctx.destination);
       }
       if (ctx.state === 'suspended') ctx.resume();
+      muatSuara();
       return ctx;
     } catch (e) { return null; }
   }
+
+  // Muat dan decode file suara rakaat sekali di awal, supaya saat dibutuhkan langsung bunyi
+  function muatSuara() {
+    if (!ctx) return;
+    [1, 2, 3, 4].forEach(function (n) {
+      if (buf[n]) return;
+      try {
+        fetch('audio/rakaat-' + n + '.mp3')
+          .then(function (r) { if (!r.ok) throw new Error('tidak ada'); return r.arrayBuffer(); })
+          .then(function (ab) { return ctx.decodeAudioData(ab); })
+          .then(function (b) { buf[n] = b; })
+          .catch(function () { /* nanti pakai cadangan */ });
+      } catch (e) { /* abaikan */ }
+    });
+  }
+
+  function jumlahSuara() { return Object.keys(buf).length; }
 
   function bunyi(freq, mulai, durasi, jenis, volume) {
     var t = ctx.currentTime + mulai;
@@ -120,18 +140,39 @@
       .catch(function () { /* nada sudah berbunyi */ });
   }
 
+  // Cadangan kalau file suara tidak bisa diputar: elemen audio, lalu TTS
+  function cadanganRakaat(n) {
+    var sudah = false;
+    function lanjut() { if (!sudah) { sudah = true; ucapRakaat(n); } }
+    try {
+      var a = new Audio('audio/rakaat-' + Math.min(n, 4) + '.mp3');
+      a.volume = 1;
+      a.addEventListener('error', lanjut);
+      var p = a.play();
+      if (p && p.catch) p.catch(lanjut);
+    } catch (e) { lanjut(); }
+  }
+
+  // Nada "ting" dulu, lalu "wahidun rakaat" dst dari file (Web Audio, paling andal)
   function mainRakaat(n, total) {
+    var c = buka();
     var tunda = nadaRakaat(n, total);
     setTimeout(function () {
-      var sudah = false;
-      function cadangan() { if (!sudah) { sudah = true; ucapRakaat(n); } }
-      try {
-        var a = new Audio('audio/rakaat-' + Math.min(n, 4) + '.mp3');
-        a.volume = 1;
-        a.addEventListener('error', cadangan);
-        var p = a.play();
-        if (p && p.catch) p.catch(cadangan);
-      } catch (e) { cadangan(); }
+      var b = buf[Math.min(n, 4)];
+      if (c && b) {
+        try {
+          if (c.state === 'suspended') c.resume();
+          var s = c.createBufferSource();
+          var g = c.createGain();
+          s.buffer = b;
+          g.gain.value = 2.2;
+          s.connect(g);
+          g.connect(master);
+          s.start();
+          return;
+        } catch (e) { /* lanjut ke cadangan */ }
+      }
+      cadanganRakaat(n);
     }, tunda);
   }
 
@@ -174,6 +215,8 @@
     if (nyala) rakaat(1, 99);
   }
 
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && ctx && ctx.state === 'suspended') ctx.resume(); });
+  try { buka(); } catch (e) { /* menunggu ketukan pertama */ }
   if (elBtn) elBtn.addEventListener('click', alih);
   tampil();
 

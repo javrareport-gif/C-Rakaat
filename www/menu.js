@@ -29,7 +29,7 @@
       '<h3>Suara rakaat</h3><div class="daftar">' + btn(1, 'Wahidun rakaat') + btn(2, 'Itsnaani rakaat') + btn(3, 'Tsalaatsatun rakaat') + btn(4, "Arba'atun rakaat") + '</div>' +
       '<h3>Nada</h3><div class="daftar">' + btn('ting', 'Ting rakaat') + btn('selesai', 'Ting selesai') + btn('nada', 'Nada alarm') + '</div>' +
       '<h3>Alarm lengkap</h3><div class="daftar">' + btn('alarm', 'Nada + kalimat Inggris') + '</div>' +
-      '<p class="catatan">Kalau rakaat tidak terdengar: pastikan volume media nyala dan ada mesin TTS di HP (Google Speech Services). Mau suara sendiri? Taruh <b>rakaat-1.mp3</b> sampai <b>rakaat-4.mp3</b> di folder <b>www/audio</b>.</p>';
+      '<p class="catatan">Suara rakaat diputar dari file bawaan, tidak bergantung mesin TTS HP. Pastikan volume media nyala. Mau suara sendiri? Ganti <b>rakaat-1.mp3</b> sampai <b>rakaat-4.mp3</b> di folder <b>www/audio</b>.</p>';
   }
 
   function render() {
