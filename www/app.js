@@ -61,9 +61,10 @@
   function teksStatus(sh, n) {
     var kameraOn = document.body.classList.contains('kamera-on');
     if (n === 0) {
+      if (document.body.classList.contains('sholat-jalan')) return 'Dihitung otomatis. Takbir, lalu sholat seperti biasa.';
       return kameraOn
-        ? 'Siap. Mulai sholat, rakaat dihitung otomatis.'
-        : 'Taruh HP di samping, lalu tekan Mulai deteksi. Rakaat dihitung otomatis tiap dua sujud.';
+        ? 'Kamera siap. Rakaat baru dihitung setelah kamu ketuk Mulai sholat.'
+        : 'Taruh HP di samping, ketuk Mulai sholat. Rakaat dihitung otomatis.';
     }
     if (n === sh.total) return 'Rakaat terakhir selesai. Tasyahud akhir, lalu salam.';
     if (sh.total > 2 && n === 2) return 'Rakaat 2 selesai. Duduk tasyahud awal, lalu berdiri.';
@@ -171,6 +172,7 @@
 
   window.Rakaat = {
     tambah: tambah,
+    ulang: ulang,
     melebihi: melebihi,
     selesai: function () { return state.count >= cari(state.sholat).total; },
     segarkan: render,
@@ -189,12 +191,13 @@
     }
   });
 
-  document.getElementById('reset').addEventListener('click', function () {
+  function ulang() {
     state.count = 0;
     hapusPeringatan();
     resetSiklus();
     render();
-  });
+  }
+  document.getElementById('reset').addEventListener('click', ulang);
 
   // Jaga layar tetap menyala saat sholat (kalau didukung)
   async function jagaLayar() {

@@ -8,6 +8,7 @@
   var TTS = window.speechSynthesis;
   var elBtn = document.getElementById('btnSuara');
   var ctx = null;
+  var master = null;
   var nyala = true;
   try { if (localStorage.getItem(KEY) === 'mati') nyala = false; } catch (e) { /* abaikan */ }
 
@@ -37,7 +38,14 @@
     try {
       var AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
-      if (!ctx) ctx = new AC();
+      if (!ctx) {
+        ctx = new AC();
+        master = ctx.createGain();
+        master.gain.value = 1.6; // lebih kencang, dijaga kompresor supaya tidak pecah
+        var kom = ctx.createDynamicsCompressor();
+        master.connect(kom);
+        kom.connect(ctx.destination);
+      }
       if (ctx.state === 'suspended') ctx.resume();
       return ctx;
     } catch (e) { return null; }
@@ -53,7 +61,7 @@
     g.gain.exponentialRampToValueAtTime(volume, t + 0.015);
     g.gain.exponentialRampToValueAtTime(0.0001, t + durasi);
     osc.connect(g);
-    g.connect(ctx.destination);
+    g.connect(master);
     osc.start(t);
     osc.stop(t + durasi + 0.05);
   }
@@ -82,6 +90,7 @@
           u.lang = pilih ? pilih.lang : lang;
           if (pilih) u.voice = pilih;
           u.rate = rate || 1;
+          u.volume = 1;
           u.onend = ok;
           u.onerror = gagal;
           TTS.cancel();
@@ -93,37 +102,42 @@
     });
   }
 
-  function ting(n, total) {
-    if (!buka()) return;
-    var f = NADA[Math.min(n, NADA.length) - 1];
-    for (var i = 0; i < n; i++) lonceng(f, i * 0.3, 0.3);
+  // Nada "ting" tinggi dulu (rakaat terakhir: tiga nada naik), baru suara. Mengembalikan jeda (ms).
+  function nadaRakaat(n, total) {
+    if (!buka()) return 0;
     if (n >= total) {
-      var akhir = n * 0.3 + 0.15;
-      [NADA[0], NADA[1], NADA[2]].forEach(function (x) { lonceng(x, akhir, 0.22); });
+      [1046.5, 1318.5, 1568].forEach(function (f, i) { lonceng(f, i * 0.16, 0.9); });
+      return 700;
     }
+    lonceng(1318.5, 0, 1);
+    return 550;
   }
 
-  function ucapRakaat(n, total) {
+  function ucapRakaat(n) {
     var t = TEKS[Math.min(n, TEKS.length) - 1];
     return bicara(t[0], 'ar-SA', 0.85)
       .catch(function () { return bicara(t[1], 'id-ID', 0.9); })
-      .catch(function () { ting(n, total); });
+      .catch(function () { /* nada sudah berbunyi */ });
   }
 
   function mainRakaat(n, total) {
-    var sudah = false;
-    function cadangan() { if (!sudah) { sudah = true; ucapRakaat(n, total); } }
-    try {
-      var a = new Audio('audio/rakaat-' + Math.min(n, 4) + '.mp3');
-      a.addEventListener('error', cadangan);
-      var p = a.play();
-      if (p && p.catch) p.catch(cadangan);
-    } catch (e) { cadangan(); }
+    var tunda = nadaRakaat(n, total);
+    setTimeout(function () {
+      var sudah = false;
+      function cadangan() { if (!sudah) { sudah = true; ucapRakaat(n); } }
+      try {
+        var a = new Audio('audio/rakaat-' + Math.min(n, 4) + '.mp3');
+        a.volume = 1;
+        a.addEventListener('error', cadangan);
+        var p = a.play();
+        if (p && p.catch) p.catch(cadangan);
+      } catch (e) { cadangan(); }
+    }, tunda);
   }
 
   function nadaAlarm(n) {
     if (!buka()) return;
-    for (var i = 0; i < n; i++) bunyi(i % 2 ? 660 : 880, i * 0.28, 0.24, 'sawtooth', 0.3);
+    for (var i = 0; i < n; i++) bunyi(i % 2 ? 660 : 880, i * 0.28, 0.24, 'sawtooth', 0.5);
   }
 
   function mainAlarm() {
@@ -134,6 +148,7 @@
   }
 
   function rakaat(n, total) { if (nyala) mainRakaat(n, total); }
+  function mulai() { if (nyala && buka()) { lonceng(784, 0, 0.7); lonceng(1046.5, 0.16, 0.7); } }
   function alarm() { if (nyala) mainAlarm(); }
 
   // Untuk menu "Suara": jalan walau suara dimatikan
@@ -141,8 +156,8 @@
     buka();
     if (jenis === 'alarm') mainAlarm();
     else if (jenis === 'nada') nadaAlarm(6);
-    else if (jenis === 'ting') ting(2, 99);
-    else if (jenis === 'selesai') ting(2, 2);
+    else if (jenis === 'ting') nadaRakaat(2, 99);
+    else if (jenis === 'selesai') nadaRakaat(2, 2);
     else mainRakaat(+jenis, 99);
   }
 
@@ -162,5 +177,5 @@
   if (elBtn) elBtn.addEventListener('click', alih);
   tampil();
 
-  window.Suara = { buka: buka, rakaat: rakaat, alarm: alarm, alih: alih, uji: uji, mesin: mesin };
+  window.Suara = { buka: buka, mulai: mulai, rakaat: rakaat, alarm: alarm, alih: alih, uji: uji, mesin: mesin };
 })();

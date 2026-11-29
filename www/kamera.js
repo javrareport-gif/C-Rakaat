@@ -5,9 +5,10 @@
   // disetel dengan kamera asli. Lihat baris "sudut / pinggul / kepala"
   // di layar saat mode kamera aktif untuk membantu menyetelnya.
   var CFG = {
-    fps: 12,            // frame yang dianalisis per detik
-    tahanMs: 450,       // gerakan harus bertahan segini lama baru dianggap sah
-    minTerlihat: 0.5,   // minimal keterlihatan badan (0 sampai 1)
+    fps: 15,            // frame yang dianalisis per detik
+    alfa: 0.5,          // kehalusan sudut/tinggi (0 sampai 1, makin besar makin cepat bereaksi)
+    tahan: { sujud: 300, duduk: 400, berdiri: 350, ruku: 400 }, // lama gerakan bertahan (ms) sebelum dianggap sah
+    minTerlihat: 0.4,   // minimal keterlihatan badan (0 sampai 1)
     sujudKepala: 0.9,   // kepala hampir sejajar lantai
     rukuSudut: 60,      // badan condong lebih dari ini
     rukuPinggul: 1.2,   // pinggul masih tinggi
@@ -58,7 +59,18 @@
   var kandidat = null;
   var sejak = 0;
   var stabil = null;
-  var jumlahSujud = 0;
+  var HIT = window.Hitungan.buat({
+    tambah: function (x) { window.Rakaat.tambah(x); },
+    selesai: function () { return window.Rakaat.selesai(); },
+    melebihi: function () { window.Rakaat.melebihi(); }
+  });
+  var elMulaiS = document.getElementById('btnMulaiSholat');
+  var hitungAktif = false; // true setelah tombol Mulai sholat ditekan
+  var halus = null;        // sudut/tinggi yang sudah dihaluskan
+  var skala = 1;           // penyesuaian ambang pinggul dari kalibrasi berdiri
+  var kalib = null;
+  var terakhirValid = 0;
+  var nullSejak = 0;
 
   function info(t) { elInfo.textContent = t; }
   function debug(t) { elDebug.textContent = t; }
@@ -70,9 +82,9 @@
 
   function tampilan(on) {
     elBtn.setAttribute('aria-pressed', String(on));
-    document.getElementById('lblKamera').textContent = on ? 'Stop' : 'Mulai';
+    document.getElementById('lblKamera').textContent = on ? 'Tutup' : 'Kamera';
     document.body.classList.toggle('kamera-on', on);
-    if (!on) postur('', 'Kamera mati');
+    if (!on) { postur('', 'Kamera mati'); hentiSholat(); }
     if (window.Rakaat) window.Rakaat.segarkan();
   }
 
@@ -140,13 +152,16 @@
     kandidat = null;
     sejak = 0;
     stabil = null;
-    jumlahSujud = 0;
+    nullSejak = 0;
+    terakhirValid = 0;
+    halus = null;
+    HIT.reset();
     lastVideoTime = -1;
     aktif = true;
 
     tampilkanBox(true);
     tampilan(true);
-    info('Atur HP supaya seluruh badan terlihat dari samping.');
+    info('Atur HP supaya seluruh badan terlihat dari samping. Ketuk Mulai sholat kalau sudah siap.');
     postur('cari', 'Mencari badan');
     rafId = requestAnimationFrame(loop);
   }
@@ -200,10 +215,12 @@
   }
 
   function klasifikasi(sudut, pinggul, kepala) {
+    var rp = CFG.rukuPinggul * skala, bp = CFG.berdiriPinggul * skala, dp = CFG.dudukPinggul * skala;
     if (kepala < CFG.sujudKepala) return 'sujud';
-    if (sudut > CFG.rukuSudut && pinggul > CFG.rukuPinggul) return 'ruku';
-    if (sudut < CFG.berdiriSudut && pinggul > CFG.berdiriPinggul) return 'berdiri';
-    if (sudut < CFG.dudukSudut && pinggul < CFG.dudukPinggul) return 'duduk';
+    if (sudut > CFG.rukuSudut && pinggul > rp) return 'ruku';
+    if (sudut < CFG.berdiriSudut && pinggul > bp) return 'berdiri';
+    if (sudut < CFG.dudukSudut && pinggul < dp) return 'duduk';
+    if (sudut >= 45 && pinggul < dp * 0.9) return 'sujud'; // badan condong dan pinggul rendah
     return null; // sedang transisi
   }
 
@@ -227,109 +244,136 @@
     });
   }
 
-  function analisis(lm, now) {
-    var W = elVideo.videoWidth;
-    var H = elVideo.videoHeight;
-    if (elOverlay.width !== W || elOverlay.height !== H) {
-      elOverlay.width = W;
-      elOverlay.height = H;
+  // Ukuran dari satu sisi badan (bahu, pinggul, kaki, kepala)
+  function ukur(lm, p, W, Ht) {
+    var s = lm[p.s], h = lm[p.h], a = lm[p.a];
+    var kp = lm[0];
+    var ear = lm[p === SISI.kiri ? 7 : 8];
+    if ((kp.visibility || 0) < 0.3 && ear && (ear.visibility || 0) > (kp.visibility || 0)) kp = ear;
+    var panjang = Math.hypot((s.x - h.x) * W, (s.y - h.y) * Ht);
+    if (panjang < 20) return null;
+    return {
+      w: rata(lm, p),
+      sudut: Math.atan2(Math.abs(s.x - h.x) * W, -(s.y - h.y) * Ht) * 180 / Math.PI, // 0 = tegak, 90 = mendatar
+      pinggul: (a.y - h.y) * Ht / panjang,
+      kepala: (a.y - kp.y) * Ht / panjang
+    };
+  }
+
+  // Gabung kedua sisi (diberi bobot sesuai keterlihatan) supaya lebih stabil
+  function gabung(lm, W, Ht) {
+    var ada = [ukur(lm, SISI.kiri, W, Ht), ukur(lm, SISI.kanan, W, Ht)].filter(function (x) {
+      return x && x.w >= CFG.minTerlihat;
+    });
+    if (!ada.length) return null;
+    var tw = 0, r = { sudut: 0, pinggul: 0, kepala: 0, vis: 0 };
+    ada.forEach(function (x) {
+      tw += x.w; r.vis += x.w;
+      r.sudut += x.sudut * x.w; r.pinggul += x.pinggul * x.w; r.kepala += x.kepala * x.w;
+    });
+    r.sudut /= tw; r.pinggul /= tw; r.kepala /= tw; r.vis /= ada.length;
+    return r;
+  }
+
+  function halusi(m) {
+    if (!halus) { halus = { sudut: m.sudut, pinggul: m.pinggul, kepala: m.kepala }; return halus; }
+    var a = CFG.alfa;
+    halus.sudut += a * (m.sudut - halus.sudut);
+    halus.pinggul += a * (m.pinggul - halus.pinggul);
+    halus.kepala += a * (m.kepala - halus.kepala);
+    return halus;
+  }
+
+  // 2,5 detik pertama setelah Mulai sholat: ukur tinggi pinggul saat berdiri tegak
+  function kalibrasi(m, now) {
+    if (!kalib) return;
+    if (!kalib.t0) kalib.t0 = now;
+    if (m.sudut < 35 && m.kepala > 1.8 && m.pinggul > 1.0) kalib.p.push(m.pinggul);
+    if (now - kalib.t0 >= 2500) {
+      if (kalib.p.length >= 8) {
+        kalib.p.sort(function (x, y) { return x - y; });
+        var med = kalib.p[Math.floor(kalib.p.length / 2)];
+        skala = Math.max(0.7, Math.min(1.3, med / 1.8));
+      }
+      kalib = null;
     }
-    ctx.clearRect(0, 0, W, H);
+  }
+
+  function analisis(lm, now) {
+    var ok = analisis2(lm, now);
+    if (ok) {
+      // badan sempat hilang lama: gerakan di antaranya tidak terlihat
+      if (terakhirValid && now - terakhirValid > 1200 && hitungAktif) {
+        HIT.gap();
+        stabil = null; kandidat = null; halus = null;
+      }
+      terakhirValid = now;
+    }
+    if (hitungAktif) HIT.tik(now);
+  }
+
+  function analisis2(lm, now) {
+    var W = elVideo.videoWidth;
+    var Ht = elVideo.videoHeight;
+    if (elOverlay.width !== W || elOverlay.height !== Ht) {
+      elOverlay.width = W;
+      elOverlay.height = Ht;
+    }
+    ctx.clearRect(0, 0, W, Ht);
 
     if (!lm) {
       info('Badan belum terlihat. Geser HP atau mundur sedikit.');
       postur('cari', 'Mencari badan');
       debug('');
-      return;
+      return false;
     }
 
-    var pilihan = pilihSisi(lm);
-    var p = pilihan.idx;
-    gambar(lm, p, W, H);
+    var pk = rata(lm, SISI.kiri) >= rata(lm, SISI.kanan) ? SISI.kiri : SISI.kanan;
+    gambar(lm, pk, W, Ht);
 
-    if (pilihan.vis < CFG.minTerlihat) {
+    var g = gabung(lm, W, Ht);
+    if (!g) {
       info('Badan belum terlihat utuh dari samping. Geser HP atau mundur sedikit.');
       postur('cari', 'Badan belum utuh');
-      debug('keterlihatan ' + pilihan.vis.toFixed(2));
-      return;
+      debug('');
+      return false;
     }
 
-    var s = lm[p.s];
-    var h = lm[p.h];
-    var a = lm[p.a];
-    var n = lm[0];
-
-    var panjang = Math.hypot((s.x - h.x) * W, (s.y - h.y) * H); // panjang badan atas
-    if (panjang < 20) {
-      info('Badan terlalu kecil di layar. Dekatkan HP.');
-      return;
-    }
-
-    var dx = Math.abs(s.x - h.x) * W;
-    var dy = (s.y - h.y) * H;
-    var sudut = Math.atan2(dx, -dy) * 180 / Math.PI;  // 0 = tegak, 90 = mendatar
-    var pinggul = (a.y - h.y) * H / panjang;          // tinggi pinggul dari kaki
-    var kepala = (a.y - n.y) * H / panjang;           // tinggi kepala dari kaki
-
-    var label = klasifikasi(sudut, pinggul, kepala);
-    info('');
+    var m = halusi(g);
+    if (hitungAktif) kalibrasi(m, now);
+    var label = klasifikasi(m.sudut, m.pinggul, m.kepala);
+    info(kalib ? 'Berdiri tegak 2 detik untuk kalibrasi, lalu takbir.' : '');
     postur(label || 'pindah', label || 'Berpindah');
-    debug('sudut ' + Math.round(sudut) + '  pinggul ' + pinggul.toFixed(1) +
-          '  kepala ' + kepala.toFixed(1) + '  sujud ' + jumlahSujud + '/2');
+    debug('sudut ' + Math.round(m.sudut) + '  pinggul ' + m.pinggul.toFixed(1) +
+          '  kepala ' + m.kepala.toFixed(1) + '  sujud ' + HIT.sujud() + '/2  skala ' + skala.toFixed(2));
     proses(label, now);
+    return true;
   }
 
   // Gerakan baru dianggap sah kalau bertahan beberapa saat (anti goyang)
   function proses(label, now) {
-    if (label === null) return;
+    if (label === null) {
+      if (!nullSejak) nullSejak = now;
+      if (now - nullSejak > 250) kandidat = null; // jeda panjang: mulai hitung lagi
+      return;
+    }
+    nullSejak = 0;
     if (label !== kandidat) {
       kandidat = label;
       sejak = now;
       return;
     }
-    if (label !== stabil && now - sejak >= CFG.tahanMs) {
+    if (label !== stabil && now - sejak >= (CFG.tahan[label] || 350)) {
       stabil = label;
-      saatStabil(label);
+      saatStabil(label, now);
     }
   }
 
-  // Satu rakaat = dua sujud. Kalau sujud kedua terlewat tapi sudah
-  // berdiri setelah sujud pertama, tetap dihitung satu rakaat.
-  function saatStabil(label) {
+  function saatStabil(label, now) {
     var R = window.Rakaat;
-    if (!R) return;
+    if (!R || !hitungAktif) return; // sebelum Mulai sholat: hanya tampil, tidak menghitung
     if (window.Riwayat) window.Riwayat.postur(label);
-
-    // Rakaat terakhir sudah selesai. Seharusnya duduk tasyahud akhir.
-    // Kalau malah berdiri/ruku tanpa duduk, itu rakaat berlebih: alarm.
-    if (R.selesai()) {
-      if (label === 'duduk') {
-        sudahDuduk = true;
-        clearTimeout(timerAlarm);
-      } else if ((label === 'berdiri' || label === 'ruku') && !sudahDuduk &&
-                 Date.now() - terakhirAlarm > 10000) {
-        clearTimeout(timerAlarm);
-        // jeda singkat supaya peralihan sujud ke duduk tidak memicu alarm palsu
-        timerAlarm = setTimeout(function () {
-          if (sudahDuduk || !R.selesai() || stabil === 'duduk' || stabil === 'sujud') return;
-          terakhirAlarm = Date.now();
-          R.melebihi();
-        }, label === 'ruku' ? 0 : 350);
-      }
-      return;
-    }
-
-    if (label === 'sujud') {
-      jumlahSujud += 1;
-      if (jumlahSujud >= 2) {
-        jumlahSujud = 0;
-        R.tambah(true);
-      }
-    } else if (label === 'berdiri' && jumlahSujud >= 1) {
-      jumlahSujud = 0;
-      R.tambah(true);
-    }
-
+    HIT.masuk(label, now);
     // Setelah selesai, kamera tetap berjaga 1 menit untuk mendeteksi rakaat berlebih
     if (R.selesai()) {
       clearTimeout(timerMati);
@@ -337,7 +381,42 @@
     }
   }
 
-  function resetSiklus() { jumlahSujud = 0; sudahDuduk = false; clearTimeout(timerAlarm); }
+  function perbaruiMulaiS() {
+    if (elMulaiS) {
+      elMulaiS.textContent = hitungAktif ? 'Berhenti hitung' : 'Mulai sholat';
+      elMulaiS.setAttribute('aria-pressed', String(hitungAktif));
+    }
+    document.body.classList.toggle('sholat-jalan', hitungAktif);
+    if (window.Rakaat) window.Rakaat.segarkan();
+  }
+
+  function hentiSholat() {
+    hitungAktif = false; kalib = null; HIT.reset();
+    if (window.Riwayat) window.Riwayat.batal();
+    perbaruiMulaiS();
+  }
+
+  // Tombol Mulai sholat: buka kamera kalau belum, lalu mulai menghitung
+  async function mulaiSholat() {
+    if (window.Suara) window.Suara.buka();
+    if (sibuk) return;
+    if (hitungAktif) { hentiSholat(); return; }
+    if (!aktif) {
+      sibuk = true; elBtn.disabled = true; elMulaiS.disabled = true;
+      try { await mulai(); } finally { sibuk = false; elBtn.disabled = false; elMulaiS.disabled = false; }
+      if (!aktif) return;
+    }
+    if (window.Rakaat && window.Rakaat.ulang) window.Rakaat.ulang();
+    HIT.reset(); halus = null; skala = 1; kalib = { t0: 0, p: [] };
+    stabil = null; kandidat = null; terakhirValid = 0;
+    clearTimeout(timerMati);
+    if (window.Riwayat) window.Riwayat.batal();
+    hitungAktif = true;
+    if (window.Suara && window.Suara.mulai) window.Suara.mulai();
+    perbaruiMulaiS();
+  }
+
+  function resetSiklus() { HIT.reset(); }
 
   function tampilHadap() {
     elDepan.setAttribute('aria-pressed', String(CFG.hadap === 'user'));
@@ -360,12 +439,15 @@
   tampilHadap();
 
   elBtn.addEventListener('click', alihkan);
+  elMulaiS.addEventListener('click', mulaiSholat);
+  perbaruiMulaiS();
   document.addEventListener('visibilitychange', function () {
     if (document.hidden && aktif) berhenti();
   });
 
   window.Kamera = {
     alihkan: alihkan,
+    mulaiSholat: mulaiSholat,
     resetSiklus: resetSiklus,
     _proses: proses,
     _klasifikasi: klasifikasi

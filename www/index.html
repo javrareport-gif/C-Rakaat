@@ -35,6 +35,7 @@
       </div>
       <div class="postur" id="postur" data-postur=""><i></i><span id="teksPostur">Kamera mati</span></div>
       <p class="status" id="status" aria-live="polite"></p>
+      <button id="btnMulaiSholat" class="mulaisholat" type="button" aria-pressed="false">Mulai sholat</button>
       <p class="debug" id="debugKamera"></p>
     </section>
 
@@ -45,7 +46,7 @@
     <footer class="dock bawah" aria-label="Kontrol">
       <button id="undo" class="dk" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg><span>Kurangi</span></button>
       <button id="reset" class="dk" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 109-9 9 9 0 00-6.4 2.6L3 8"/><path d="M3 3v5h5"/></svg><span>Ulangi</span></button>
-      <button id="btnKamera" class="dk utama" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="p" d="M8 5v14l11-7z"/><rect class="q" x="6" y="6" width="12" height="12" rx="2.5"/></svg><span id="lblKamera">Mulai</span></button>
+      <button id="btnKamera" class="dk utama" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle class="p" cx="12" cy="12" r="6"/><rect class="q" x="6" y="6" width="12" height="12" rx="2.5"/></svg><span id="lblKamera">Kamera</span></button>
       <button id="btnSuara" class="dk" type="button" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="g" d="M16.5 8.5a5 5 0 010 7"/></svg><span>Suara</span></button>
       <button id="btnMenu" class="dk" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg><span>Menu</span></button>
     </footer>
@@ -62,6 +63,7 @@
     </div>
   </div>
   <script src="suara.js"></script>
+  <script src="hitungan.js"></script>
   <script src="kamera.js"></script>
   <script src="riwayat.js"></script>
   <script src="app.js"></script>
