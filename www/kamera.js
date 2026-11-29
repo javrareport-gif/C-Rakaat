@@ -31,6 +31,7 @@
 
   var elBtn = document.getElementById('btnKamera');
   var elBox = document.getElementById('kamera');
+  var elMuat = document.getElementById('muat');
   var elLayar = document.getElementById('layar');
   var elVideo = document.getElementById('video');
   var elOverlay = document.getElementById('overlay');
@@ -100,6 +101,11 @@
   }
 
   async function mulai() {
+    elMuat.hidden = false;
+    try { await mulaiInti(); } finally { elMuat.hidden = true; }
+  }
+
+  async function mulaiInti() {
     clearTimeout(timerMati);
     tampilkanBox(false);
     info('Menyiapkan kamera dan model...');
@@ -292,6 +298,7 @@
   function saatStabil(label) {
     var R = window.Rakaat;
     if (!R) return;
+    if (window.Riwayat) window.Riwayat.postur(label);
 
     // Rakaat terakhir sudah selesai. Seharusnya duduk tasyahud akhir.
     // Kalau malah berdiri/ruku tanpa duduk, itu rakaat berlebih: alarm.

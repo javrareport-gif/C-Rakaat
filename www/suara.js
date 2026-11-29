@@ -1,20 +1,38 @@
 (function () {
   'use strict';
 
-  // Rakaat: file audio/rakaat-N.mp3 kalau ada, kalau tidak suara TTS HP ("Wahidun rakaat", dst), kalau tidak ada juga: nada "ting".
-  // Alarm dan nada cadangan dibuat lewat Web Audio.
+  // Rakaat: file audio/rakaat-N.mp3 (kalau ada) -> TTS Android (plugin native) -> TTS browser -> nada "ting".
+  // Alarm: nada pendek + kalimat Inggris lewat TTS. Nada dibuat dengan Web Audio.
   var KEY = 'hitung-rakaat:suara';
-  var NADA = [523.25, 659.25, 783.99, 1046.5]; // C5, E5, G5, C6
-
+  var NADA = [523.25, 659.25, 783.99, 1046.5];
+  var TTS = window.speechSynthesis;
   var elBtn = document.getElementById('btnSuara');
   var ctx = null;
   var nyala = true;
+  try { if (localStorage.getItem(KEY) === 'mati') nyala = false; } catch (e) { /* abaikan */ }
 
-  try {
-    if (localStorage.getItem(KEY) === 'mati') nyala = false;
-  } catch (e) { /* abaikan */ }
+  var TEKS = [
+    ['\u0648\u0627\u062D\u0650\u062F\u064C \u0631\u064E\u0643\u0652\u0639\u064E\u0629', 'Wahidun rakaat'],
+    ['\u0627\u0650\u062B\u0652\u0646\u064E\u0627\u0646\u0650 \u0631\u064E\u0643\u0652\u0639\u064E\u0629', 'Itsnaani rakaat'],
+    ['\u062B\u064E\u0644\u064E\u0627\u062B\u064E\u0629\u064C \u0631\u064E\u0643\u0652\u0639\u064E\u0629', 'Tsalaatsatun rakaat'],
+    ['\u0623\u064E\u0631\u0652\u0628\u064E\u0639\u064E\u0629\u064C \u0631\u064E\u0643\u0652\u0639\u064E\u0629', "Arba'atun rakaat"]
+  ];
+  // Kalimat alarm (bahasa Inggris). Ganti di sini kalau mau diubah.
+  var KALIMAT_ALARM = 'Warning! You have gone past your final rakaat. ' +
+    'If you are already standing, complete this extra rakaat, ' +
+    'then do not forget sujud sahwi, the prostration of forgetfulness. It is sunnah.';
 
-  // Harus dipanggil dari ketukan pengguna supaya browser mengizinkan suara
+  function nativeTTS() {
+    var C = window.Capacitor;
+    return (C && C.Plugins && C.Plugins.TextToSpeech) || null;
+  }
+
+  function mesin() {
+    if (nativeTTS()) return 'TTS Android (plugin)';
+    if (TTS && window.SpeechSynthesisUtterance) return 'TTS browser (bisa diam di WebView)';
+    return 'tidak ada TTS, pakai nada';
+  }
+
   function buka() {
     try {
       var AC = window.AudioContext || window.webkitAudioContext;
@@ -22,9 +40,7 @@
       if (!ctx) ctx = new AC();
       if (ctx.state === 'suspended') ctx.resume();
       return ctx;
-    } catch (e) {
-      return null;
-    }
+    } catch (e) { return null; }
   }
 
   function bunyi(freq, mulai, durasi, jenis, volume) {
@@ -47,31 +63,34 @@
     bunyi(freq * 2, mulai, 0.5, 'sine', volume * 0.35);
   }
 
-  var TTS = window.speechSynthesis;
-  var TEKS = [
-    ['\u0648\u0627\u062D\u0650\u062F\u064C \u0631\u064E\u0643\u0652\u0639\u064E\u0629', 'Wahidun rakaat'],
-    ['\u0627\u0650\u062B\u0652\u0646\u064E\u0627\u0646\u0650 \u0631\u064E\u0643\u0652\u0639\u064E\u0629', 'Itsnaani rakaat'],
-    ['\u062B\u064E\u0644\u064E\u0627\u062B\u064E\u0629\u064C \u0631\u064E\u0643\u0652\u0639\u064E\u0629', 'Tsalaatsatun rakaat'],
-    ['\u0623\u064E\u0631\u0652\u0628\u064E\u0639\u064E\u0629\u064C \u0631\u064E\u0643\u0652\u0639\u064E\u0629', "Arba'atun rakaat"]
-  ];
-
-  function ucap(n) {
-    if (!TTS || !window.SpeechSynthesisUtterance) return false;
-    try {
-      var t = TEKS[Math.min(n, TEKS.length) - 1];
-      var v = TTS.getVoices(), arab = null;
-      for (var i = 0; i < v.length; i++) { if (/^ar/i.test(v[i].lang)) { arab = v[i]; break; } }
-      var pakaiArab = arab || v.length === 0; // daftar suara kosong: biar sistem yang memilih
-      var u = new SpeechSynthesisUtterance(pakaiArab ? t[0] : t[1]);
-      u.lang = arab ? arab.lang : (pakaiArab ? 'ar-SA' : 'id-ID');
-      if (arab) u.voice = arab;
-      u.rate = 0.85;
-      TTS.cancel();
-      TTS.speak(u);
-      return true;
-    } catch (e) {
-      return false;
-    }
+  // Berbicara; promise ditolak kalau tidak bisa (supaya ada cadangan)
+  function bicara(teks, lang, rate) {
+    return new Promise(function (ok, gagal) {
+      var n = nativeTTS();
+      if (n) {
+        n.speak({ text: teks, lang: lang, rate: rate || 1, pitch: 1, volume: 1, category: 'ambient', queueStrategy: 0 }).then(ok, gagal);
+        return;
+      }
+      if (TTS && window.SpeechSynthesisUtterance) {
+        try {
+          var v = TTS.getVoices(), pilih = null, pre = lang.slice(0, 2).toLowerCase();
+          for (var i = 0; i < v.length; i++) {
+            if (v[i].lang.toLowerCase().indexOf(pre) === 0) { pilih = v[i]; break; }
+          }
+          if (v.length && !pilih) { gagal(new Error('suara ' + lang + ' tidak ada')); return; }
+          var u = new SpeechSynthesisUtterance(teks);
+          u.lang = pilih ? pilih.lang : lang;
+          if (pilih) u.voice = pilih;
+          u.rate = rate || 1;
+          u.onend = ok;
+          u.onerror = gagal;
+          TTS.cancel();
+          TTS.speak(u);
+        } catch (e) { gagal(e); }
+        return;
+      }
+      gagal(new Error('tidak ada TTS'));
+    });
   }
 
   function ting(n, total) {
@@ -84,15 +103,16 @@
     }
   }
 
-  // Rakaat ke-n: file mp3 -> TTS -> ting
-  function rakaat(n, total) {
-    if (!nyala) return;
+  function ucapRakaat(n, total) {
+    var t = TEKS[Math.min(n, TEKS.length) - 1];
+    return bicara(t[0], 'ar-SA', 0.85)
+      .catch(function () { return bicara(t[1], 'id-ID', 0.9); })
+      .catch(function () { ting(n, total); });
+  }
+
+  function mainRakaat(n, total) {
     var sudah = false;
-    function cadangan() {
-      if (sudah) return;
-      sudah = true;
-      if (!ucap(n)) ting(n, total);
-    }
+    function cadangan() { if (!sudah) { sudah = true; ucapRakaat(n, total); } }
     try {
       var a = new Audio('audio/rakaat-' + Math.min(n, 4) + '.mp3');
       a.addEventListener('error', cadangan);
@@ -101,33 +121,29 @@
     } catch (e) { cadangan(); }
   }
 
-  // Kalimat alarm (bahasa Inggris). Ganti di sini kalau mau diubah.
-  var KALIMAT_ALARM = 'Warning! You have gone past your final rakaat. ' +
-    'If you are already standing, complete this extra rakaat, ' +
-    'then do not forget sujud sahwi, the prostration of forgetfulness. It is sunnah.';
-
-  function ucapAlarm() {
-    try {
-      var v = TTS.getVoices(), en = null;
-      for (var i = 0; i < v.length; i++) { if (/^en/i.test(v[i].lang)) { en = v[i]; break; } }
-      var u = new SpeechSynthesisUtterance(KALIMAT_ALARM);
-      u.lang = en ? en.lang : 'en-US';
-      if (en) u.voice = en;
-      u.rate = 0.95;
-      TTS.speak(u);
-    } catch (e) { /* abaikan */ }
+  function nadaAlarm(n) {
+    if (!buka()) return;
+    for (var i = 0; i < n; i++) bunyi(i % 2 ? 660 : 880, i * 0.28, 0.24, 'sawtooth', 0.3);
   }
 
-  // Alarm: beberapa nada tajam, lalu kalimat peringatan (kalau HP punya TTS)
-  function alarm() {
-    if (!nyala) return;
-    var tts = !!(TTS && window.SpeechSynthesisUtterance);
+  function mainAlarm() {
+    var ada = !!(nativeTTS() || (TTS && window.SpeechSynthesisUtterance));
     try { if (TTS) TTS.cancel(); } catch (e) { /* abaikan */ }
-    if (buka()) {
-      var n = tts ? 4 : 8;
-      for (var i = 0; i < n; i++) bunyi(i % 2 ? 660 : 880, i * 0.28, 0.24, 'sawtooth', 0.3);
-    }
-    if (tts) setTimeout(ucapAlarm, 1200);
+    nadaAlarm(ada ? 4 : 8);
+    if (ada) setTimeout(function () { bicara(KALIMAT_ALARM, 'en-US', 0.95).catch(function () { nadaAlarm(4); }); }, 1200);
+  }
+
+  function rakaat(n, total) { if (nyala) mainRakaat(n, total); }
+  function alarm() { if (nyala) mainAlarm(); }
+
+  // Untuk menu "Suara": jalan walau suara dimatikan
+  function uji(jenis) {
+    buka();
+    if (jenis === 'alarm') mainAlarm();
+    else if (jenis === 'nada') nadaAlarm(6);
+    else if (jenis === 'ting') ting(2, 99);
+    else if (jenis === 'selesai') ting(2, 2);
+    else mainRakaat(+jenis, 99);
   }
 
   function tampil() {
@@ -140,11 +156,11 @@
     nyala = !nyala;
     try { localStorage.setItem(KEY, nyala ? 'nyala' : 'mati'); } catch (e) { /* abaikan */ }
     tampil();
-    if (nyala) rakaat(1, 99); // contoh suara
+    if (nyala) rakaat(1, 99);
   }
 
   if (elBtn) elBtn.addEventListener('click', alih);
   tampil();
 
-  window.Suara = { buka: buka, rakaat: rakaat, alarm: alarm, alih: alih };
+  window.Suara = { buka: buka, rakaat: rakaat, alarm: alarm, alih: alih, uji: uji, mesin: mesin };
 })();

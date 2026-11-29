@@ -8,11 +8,33 @@
   var R = Math.PI / 180;
   var NAMA = { subuh: 'Subuh', dzuhur: 'Dzuhur', ashar: 'Ashar', maghrib: 'Maghrib', isya: 'Isya' };
 
-  var lok = BAWAAN, sumber = 'Jakarta';
-  try {
-    var s = JSON.parse(localStorage.getItem(KEY));
-    if (s && isFinite(s.lat) && isFinite(s.lng)) { lok = s; sumber = 'lokasi tersimpan'; }
-  } catch (e) { /* abaikan */ }
+  var KEYD = 'hitung-rakaat:daerah';
+  var DAFTAR = ('Banda Aceh|5.55|95.32;Lhokseumawe|5.18|97.14;Medan|3.59|98.67;Pematangsiantar|2.96|99.06;Padang|-0.95|100.35;Bukittinggi|-0.31|100.37;' +
+    'Pekanbaru|0.51|101.45;Dumai|1.67|101.45;Batam|1.05|104.03;Tanjungpinang|0.92|104.45;Jambi|-1.61|103.61;Palembang|-2.98|104.76;Bengkulu|-3.80|102.26;' +
+    'Bandar Lampung|-5.43|105.26;Pangkalpinang|-2.13|106.11;Serang|-6.12|106.15;Cilegon|-6.00|106.02;Tangerang|-6.18|106.63;Jakarta|-6.20|106.85;' +
+    'Depok|-6.40|106.82;Bekasi|-6.24|106.99;Bogor|-6.60|106.80;Bandung|-6.91|107.61;Cirebon|-6.71|108.56;Tasikmalaya|-7.33|108.22;Purwokerto|-7.43|109.24;' +
+    'Semarang|-6.97|110.42;Surakarta (Solo)|-7.57|110.82;Yogyakarta|-7.80|110.36;Madiun|-7.63|111.52;Kediri|-7.82|112.01;Malang|-7.98|112.63;Surabaya|-7.25|112.75;' +
+    'Jember|-8.17|113.70;Banyuwangi|-8.22|114.37;Denpasar|-8.65|115.22;Mataram|-8.58|116.12;Kupang|-10.18|123.58;Pontianak|-0.03|109.33;Palangkaraya|-2.21|113.92;' +
+    'Banjarmasin|-3.32|114.59;Balikpapan|-1.24|116.83;Samarinda|-0.50|117.15;Tarakan|3.30|117.63;Manado|1.47|124.84;Gorontalo|0.54|123.06;Palu|-0.90|119.87;' +
+    'Makassar|-5.15|119.43;Mamuju|-2.68|118.89;Kendari|-3.97|122.51;Ambon|-3.70|128.18;Ternate|0.79|127.38;Sorong|-0.88|131.26;Manokwari|-0.86|134.06;' +
+    'Jayapura|-2.53|140.72;Merauke|-8.50|140.40').split(';').map(function (s) {
+    var p = s.split('|');
+    return { nama: p[0], lat: +p[1], lng: +p[2] };
+  });
+
+  var lok = BAWAAN, sumber = 'Jakarta', manual = null;
+  function muatLokasi() {
+    manual = null; lok = BAWAAN; sumber = 'Jakarta';
+    try {
+      var m = JSON.parse(localStorage.getItem(KEYD));
+      if (m && m.nama && isFinite(m.lat) && isFinite(m.lng)) { manual = m; lok = m; sumber = m.nama; return; }
+    } catch (e) { /* abaikan */ }
+    try {
+      var s = JSON.parse(localStorage.getItem(KEY));
+      if (s && isFinite(s.lat) && isFinite(s.lng)) { lok = s; sumber = 'lokasi tersimpan'; }
+    } catch (e) { /* abaikan */ }
+  }
+  muatLokasi();
 
   function hitung(tgl, lat, lng) {
     var D = Date.UTC(tgl.getFullYear(), tgl.getMonth(), tgl.getDate(), 12) / 86400000 + 2440587.5 - 2451545;
@@ -75,7 +97,7 @@
   }
 
   function ambilLokasi() {
-    if (!navigator.geolocation) return;
+    if (manual || !navigator.geolocation) return;
     navigator.geolocation.getCurrentPosition(function (p) {
       lok = { lat: p.coords.latitude, lng: p.coords.longitude };
       sumber = 'GPS';
@@ -90,5 +112,16 @@
   ambilLokasi();
   setInterval(cek, 30000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) cek(); });
-  window.Waktu = { sekarang: sekarang };
+  // Pilih daerah manual (offline). d = null untuk kembali ke GPS.
+  function setDaerah(d) {
+    try {
+      if (d) localStorage.setItem(KEYD, JSON.stringify(d)); else localStorage.removeItem(KEYD);
+    } catch (e) { /* abaikan */ }
+    muatLokasi();
+    terakhir = null;
+    cek();
+    if (!d) ambilLokasi();
+  }
+
+  window.Waktu = { sekarang: sekarang, daftar: DAFTAR, setDaerah: setDaerah, manual: function () { return manual; }, info: function () { return sumber; } };
 })();

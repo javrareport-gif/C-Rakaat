@@ -46,6 +46,7 @@
   }
 
   function resetSiklus() {
+    if (window.Riwayat) window.Riwayat.batal();
     if (window.Kamera) window.Kamera.resetSiklus();
   }
 
@@ -150,6 +151,7 @@
     state.count += 1;
     getar(state.count === sh.total ? [40, 60, 40] : 30);
     if (window.Suara) window.Suara.rakaat(state.count, sh.total);
+    if (window.Riwayat) window.Riwayat.rakaat(state.count, sh.total, state.sholat);
     render();
   }
 
@@ -162,6 +164,7 @@
       render();
     }, 12000);
     if (window.Suara) window.Suara.alarm();
+    if (window.Riwayat) window.Riwayat.alarm();
     getar([300, 120, 300, 120, 300]);
     render();
   }
