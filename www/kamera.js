@@ -71,6 +71,10 @@
   var kalib = null;
   var terakhirValid = 0;
   var nullSejak = 0;
+  var basePing = null;      // tinggi pinggul saat berdiri (hasil kalibrasi)
+  var elLebar = document.getElementById('hadapLebar');
+  var lensaId = null, zoomLebar = false, pesan = '', pesanSampai = 0;
+  try { lensaId = localStorage.getItem('hitung-rakaat:lensa') || null; } catch (e) { /* abaikan */ }
 
   function info(t) { elInfo.textContent = t; }
   function debug(t) { elDebug.textContent = t; }
@@ -112,6 +116,72 @@
     return landmarker;
   }
 
+  function pesanKu(t) { pesan = t; pesanSampai = Date.now() + 6000; info(t); }
+
+  async function bukaStream() {
+    function vid(pakaiLensa) {
+      var v = { width: { ideal: 640 }, height: { ideal: 480 } };
+      if (pakaiLensa && CFG.hadap === 'environment' && lensaId) v.deviceId = { exact: lensaId };
+      else v.facingMode = CFG.hadap;
+      return v;
+    }
+    try {
+      return await navigator.mediaDevices.getUserMedia({ video: vid(true), audio: false });
+    } catch (e) {
+      if (!lensaId) throw e;
+      lensaId = null; // lensa tersimpan tidak ada lagi: pakai bawaan
+      return navigator.mediaDevices.getUserMedia({ video: vid(false), audio: false });
+    }
+  }
+
+  // Zoom keluar (0,5x) kalau kamera menyediakannya lewat zoom < 1
+  async function terapkanZoom() {
+    try {
+      var tr = stream.getVideoTracks()[0];
+      var cap = tr.getCapabilities ? tr.getCapabilities() : null;
+      if (cap && cap.zoom && cap.zoom.min < 1) {
+        await tr.applyConstraints({ advanced: [{ zoom: zoomLebar ? cap.zoom.min : 1 }] });
+      }
+    } catch (e) { /* abaikan */ }
+  }
+
+  function tampilLebar() {
+    if (elLebar) elLebar.setAttribute('aria-pressed', String(zoomLebar || (!!lensaId && CFG.hadap === 'environment')));
+  }
+
+  // Tombol Lebar 0,5x: zoom keluar kalau bisa, kalau tidak ganti ke lensa belakang berikutnya
+  async function lebar() {
+    if (sibuk) return;
+    if (!aktif) { pesanKu('Buka kamera dulu, lalu pilih Lebar.'); return; }
+    if (hitungAktif) { pesanKu('Ganti lensa sebelum Mulai sholat.'); return; }
+    var tr = stream.getVideoTracks()[0];
+    var cap = tr && tr.getCapabilities ? tr.getCapabilities() : null;
+    if (cap && cap.zoom && cap.zoom.min < 1) {
+      zoomLebar = !zoomLebar;
+      await terapkanZoom();
+      tampilLebar();
+      pesanKu(zoomLebar ? 'Zoom ' + cap.zoom.min + 'x aktif.' : 'Zoom normal.');
+      return;
+    }
+    if (CFG.hadap !== 'environment') { pesanKu('Lensa lebar ada di kamera belakang. Pilih Belakang dulu.'); return; }
+    var dev = [];
+    try {
+      dev = (await navigator.mediaDevices.enumerateDevices()).filter(function (d) {
+        return d.kind === 'videoinput' && /back|rear|belakang|environment/i.test(d.label);
+      });
+    } catch (e) { /* abaikan */ }
+    if (dev.length < 2) { pesanKu('HP ini hanya memberi satu lensa belakang ke aplikasi.'); return; }
+    var i = -1;
+    dev.forEach(function (d, n) { if (d.deviceId === lensaId) i = n; });
+    var berikut = i + 1;
+    lensaId = berikut < dev.length ? dev[berikut].deviceId : null; // setelah lensa terakhir kembali ke bawaan
+    try { if (lensaId) localStorage.setItem('hitung-rakaat:lensa', lensaId); else localStorage.removeItem('hitung-rakaat:lensa'); } catch (e) { /* abaikan */ }
+    berhenti();
+    await alihkan();
+    tampilLebar();
+    pesanKu(lensaId ? 'Lensa ' + (berikut + 1) + ' dari ' + dev.length + ': ' + dev[berikut].label : 'Lensa bawaan.');
+  }
+
   async function mulai() {
     elMuat.hidden = false;
     try { await mulaiInti(); } finally { elMuat.hidden = true; }
@@ -136,10 +206,7 @@
     }
 
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: CFG.hadap, width: { ideal: 640 }, height: { ideal: 480 } },
-        audio: false
-      });
+      stream = await bukaStream();
     } catch (e) {
       info('Izin kamera ditolak atau kamera tidak tersedia. Izinkan kamera di pengaturan aplikasi.');
       return;
@@ -148,6 +215,8 @@
     elVideo.srcObject = stream;
     try { await elVideo.play(); } catch (e) { /* abaikan */ }
     elLayar.classList.toggle('cermin', CFG.hadap === 'user');
+    await terapkanZoom();
+    tampilLebar();
 
     kandidat = null;
     sejak = 0;
@@ -215,7 +284,8 @@
   }
 
   function klasifikasi(sudut, pinggul, kepala) {
-    var rp = CFG.rukuPinggul * skala, bp = CFG.berdiriPinggul * skala, dp = CFG.dudukPinggul * skala;
+    var rp = CFG.rukuPinggul, bp = CFG.berdiriPinggul, dp = CFG.dudukPinggul;
+    if (basePing) { bp = 0.8 * basePing; rp = 0.7 * basePing; dp = 0.6 * basePing; } // relatif terhadap tinggi berdiri kamu
     if (kepala < CFG.sujudKepala) return 'sujud';
     if (sudut > CFG.rukuSudut && pinggul > rp) return 'ruku';
     if (sudut < CFG.berdiriSudut && pinggul > bp) return 'berdiri';
@@ -293,7 +363,8 @@
       if (kalib.p.length >= 8) {
         kalib.p.sort(function (x, y) { return x - y; });
         var med = kalib.p[Math.floor(kalib.p.length / 2)];
-        skala = Math.max(0.7, Math.min(1.3, med / 1.8));
+        if (med > 0.9 && med < 3.5) basePing = med;
+        skala = med / 1.8;
       }
       kalib = null;
     }
@@ -342,10 +413,10 @@
     var m = halusi(g);
     if (hitungAktif) kalibrasi(m, now);
     var label = klasifikasi(m.sudut, m.pinggul, m.kepala);
-    info(kalib ? 'Berdiri tegak 2 detik untuk kalibrasi, lalu takbir.' : '');
+    info(Date.now() < pesanSampai ? pesan : (kalib ? 'Berdiri tegak 2 detik untuk kalibrasi, lalu takbir.' : ''));
     postur(label || 'pindah', label || 'Berpindah');
     debug('sudut ' + Math.round(m.sudut) + '  pinggul ' + m.pinggul.toFixed(1) +
-          '  kepala ' + m.kepala.toFixed(1) + '  sujud ' + HIT.sujud() + '/2  skala ' + skala.toFixed(2));
+          '  kepala ' + m.kepala.toFixed(1) + '  sujud ' + HIT.sujud() + '/2  dasar ' + (basePing ? basePing.toFixed(1) : '-'));
     proses(label, now);
     return true;
   }
@@ -407,7 +478,7 @@
       if (!aktif) return;
     }
     if (window.Rakaat && window.Rakaat.ulang) window.Rakaat.ulang();
-    HIT.reset(); halus = null; skala = 1; kalib = { t0: 0, p: [] };
+    HIT.reset(); halus = null; skala = 1; basePing = null; kalib = { t0: 0, p: [] };
     stabil = null; kandidat = null; terakhirValid = 0;
     clearTimeout(timerMati);
     if (window.Riwayat) window.Riwayat.batal();
@@ -436,6 +507,7 @@
 
   elDepan.addEventListener('click', function () { pilihHadap('user'); });
   elBelakang.addEventListener('click', function () { pilihHadap('environment'); });
+  if (elLebar) elLebar.addEventListener('click', lebar);
   tampilHadap();
 
   elBtn.addEventListener('click', alihkan);
