@@ -11,7 +11,25 @@ const modelFile = path.join(modelDir, 'pose_landmarker_lite.task');
 const modelUrl =
   'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
 
+// Pastikan 4 file suara rakaat ada dan bukan file kosong; kalau tidak, build GAGAL (bukan diam-diam tanpa suara)
+function cekSuara() {
+  const dir = path.join(root, 'www', 'audio');
+  const rusak = [];
+  for (let n = 1; n <= 4; n++) {
+    const f = path.join(dir, 'rakaat-' + n + '.mp3');
+    if (!fs.existsSync(f)) rusak.push('rakaat-' + n + '.mp3 tidak ada');
+    else if (fs.statSync(f).size < 4000) rusak.push('rakaat-' + n + '.mp3 terlalu kecil/kosong');
+  }
+  if (rusak.length) {
+    console.error('FILE SUARA BERMASALAH:\n - ' + rusak.join('\n - '));
+    console.error('Taruh rakaat-1.mp3 sampai rakaat-4.mp3 (huruf kecil semua) di www/audio lalu git add.');
+    process.exit(1);
+  }
+  console.log('File suara rakaat OK (4/4).');
+}
+
 async function main() {
+  cekSuara();
   if (!fs.existsSync(sumber)) {
     console.error('Folder node_modules belum ada. Jalankan "npm install" dulu.');
     process.exit(1);

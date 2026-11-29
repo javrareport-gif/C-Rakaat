@@ -156,6 +156,7 @@
   // Nada "ting" dulu, lalu "wahidun rakaat" dst dari file (Web Audio, paling andal)
   function mainRakaat(n, total) {
     var c = buka();
+    if (c && jumlahSuara() < 4) muatSuara(); // coba muat ulang file yang belum siap
     var tunda = nadaRakaat(n, total);
     setTimeout(function () {
       var b = buf[Math.min(n, 4)];
@@ -165,7 +166,7 @@
           var s = c.createBufferSource();
           var g = c.createGain();
           s.buffer = b;
-          g.gain.value = 2.2;
+          g.gain.value = 1.5; // file ElevenLabs sudah kencang; kompresor menjaga agar tidak pecah
           s.connect(g);
           g.connect(master);
           s.start();
