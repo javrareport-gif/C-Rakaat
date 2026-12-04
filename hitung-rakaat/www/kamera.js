@@ -1,21 +1,8 @@
 (function () {
   'use strict';
 
-  // Angka ambang untuk mengenali gerakan. Ini tebakan awal dan perlu
-  // disetel dengan kamera asli. Lihat baris "sudut / pinggul / kepala"
-  // di layar saat mode kamera aktif untuk membantu menyetelnya.
   var CFG = {
     fps: 15,            // frame yang dianalisis per detik
-    alfa: 0.5,          // kehalusan sudut/tinggi (0 sampai 1, makin besar makin cepat bereaksi)
-    tahan: { sujud: 300, duduk: 400, berdiri: 350, ruku: 400 }, // lama gerakan bertahan (ms) sebelum dianggap sah
-    minTerlihat: 0.4,   // minimal keterlihatan badan (0 sampai 1)
-    sujudKepala: 0.9,   // kepala hampir sejajar lantai
-    rukuSudut: 60,      // badan condong lebih dari ini
-    rukuPinggul: 1.2,   // pinggul masih tinggi
-    berdiriSudut: 30,   // badan hampir tegak
-    berdiriPinggul: 1.3,
-    dudukSudut: 40,
-    dudukPinggul: 1.0,  // pinggul dekat lantai
     hadap: 'user'       // 'user' = kamera depan, 'environment' = kamera belakang
   };
 
@@ -56,9 +43,7 @@
   var sudahDuduk = false; // sudah duduk tasyahud akhir setelah rakaat terakhir?
   var timerAlarm = 0;
 
-  var kandidat = null;
-  var sejak = 0;
-  var stabil = null;
+  var POSE = window.Pose.buatPengenal();
   var HIT = window.Hitungan.buat({
     tambah: function (x) { window.Rakaat.tambah(x); },
     selesai: function () { return window.Rakaat.selesai(); },
@@ -66,12 +51,7 @@
   });
   var elMulaiS = document.getElementById('btnMulaiSholat');
   var hitungAktif = false; // true setelah tombol Mulai sholat ditekan
-  var halus = null;        // sudut/tinggi yang sudah dihaluskan
-  var skala = 1;           // penyesuaian ambang pinggul dari kalibrasi berdiri
-  var kalib = null;
   var terakhirValid = 0;
-  var nullSejak = 0;
-  var basePing = null;      // tinggi pinggul saat berdiri (hasil kalibrasi)
   var elLebar = document.getElementById('hadapLebar');
   var lensaId = null, zoomLebar = false, pesan = '', pesanSampai = 0;
   try { lensaId = localStorage.getItem('hitung-rakaat:lensa') || null; } catch (e) { /* abaikan */ }
@@ -103,7 +83,7 @@
     var vision = await mod.FilesetResolver.forVisionTasks('libs/wasm');
     function opsi(delegate) {
       return {
-        baseOptions: { modelAssetPath: 'models/pose_landmarker_lite.task', delegate: delegate },
+        baseOptions: { modelAssetPath: 'models/pose_landmarker_full.task', delegate: delegate },
         runningMode: 'VIDEO',
         numPoses: 1
       };
@@ -218,13 +198,9 @@
     await terapkanZoom();
     tampilLebar();
 
-    kandidat = null;
-    sejak = 0;
-    stabil = null;
-    nullSejak = 0;
-    terakhirValid = 0;
-    halus = null;
+    POSE.reset();
     HIT.reset();
+    terakhirValid = 0;
     lastVideoTime = -1;
     aktif = true;
 
@@ -269,7 +245,8 @@
     var hasil;
     try { hasil = landmarker.detectForVideo(elVideo, now); } catch (e) { return; }
     var lm = hasil && hasil.landmarks && hasil.landmarks[0];
-    analisis(lm, now);
+    var lm3 = hasil && hasil.worldLandmarks && hasil.worldLandmarks[0];
+    analisis(lm, lm3, now);
   }
 
   function rata(lm, p) {
@@ -283,107 +260,45 @@
     return vk >= vn ? { idx: SISI.kiri, vis: vk } : { idx: SISI.kanan, vis: vn };
   }
 
-  function klasifikasi(sudut, pinggul, kepala) {
-    var rp = CFG.rukuPinggul, bp = CFG.berdiriPinggul, dp = CFG.dudukPinggul;
-    if (basePing) { bp = 0.8 * basePing; rp = 0.7 * basePing; dp = 0.6 * basePing; } // relatif terhadap tinggi berdiri kamu
-    if (kepala < CFG.sujudKepala) return 'sujud';
-    if (sudut > CFG.rukuSudut && pinggul > rp) return 'ruku';
-    if (sudut < CFG.berdiriSudut && pinggul > bp) return 'berdiri';
-    if (sudut < CFG.dudukSudut && pinggul < dp) return 'duduk';
-    if (sudut >= 45 && pinggul < dp * 0.9) return 'sujud'; // badan condong dan pinggul rendah
-    return null; // sedang transisi
-  }
-
   function gambar(lm, p, W, H) {
     var warna = getComputedStyle(document.body).getPropertyValue('--accent').trim() || '#ffffff';
-    var urut = [p.s, p.h, p.k, p.a];
+    var urut = [p.s, p.h, p.k, p.a].filter(function (i) {
+      return lm[i] && (lm[i].visibility || 0) >= 0.25;
+    });
     ctx.lineWidth = Math.max(3, W / 120);
     ctx.strokeStyle = warna;
     ctx.fillStyle = warna;
-    ctx.beginPath();
-    urut.forEach(function (i, j) {
-      var x = lm[i].x * W;
-      var y = lm[i].y * H;
-      if (j === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    });
-    ctx.stroke();
+    if (urut.length >= 2) {
+      ctx.beginPath();
+      urut.forEach(function (i, j) {
+        var x = lm[i].x * W;
+        var y = lm[i].y * H;
+        if (j === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    }
     urut.concat([0]).forEach(function (i) {
+      if (!lm[i] || (lm[i].visibility || 0) < 0.2) return;
       ctx.beginPath();
       ctx.arc(lm[i].x * W, lm[i].y * H, ctx.lineWidth * 1.6, 0, Math.PI * 2);
       ctx.fill();
     });
   }
 
-  // Ukuran dari satu sisi badan (bahu, pinggul, kaki, kepala)
-  function ukur(lm, p, W, Ht) {
-    var s = lm[p.s], h = lm[p.h], a = lm[p.a];
-    var kp = lm[0];
-    var ear = lm[p === SISI.kiri ? 7 : 8];
-    if ((kp.visibility || 0) < 0.3 && ear && (ear.visibility || 0) > (kp.visibility || 0)) kp = ear;
-    var panjang = Math.hypot((s.x - h.x) * W, (s.y - h.y) * Ht);
-    if (panjang < 20) return null;
-    return {
-      w: rata(lm, p),
-      sudut: Math.atan2(Math.abs(s.x - h.x) * W, -(s.y - h.y) * Ht) * 180 / Math.PI, // 0 = tegak, 90 = mendatar
-      pinggul: (a.y - h.y) * Ht / panjang,
-      kepala: (a.y - kp.y) * Ht / panjang
-    };
-  }
-
-  // Gabung kedua sisi (diberi bobot sesuai keterlihatan) supaya lebih stabil
-  function gabung(lm, W, Ht) {
-    var ada = [ukur(lm, SISI.kiri, W, Ht), ukur(lm, SISI.kanan, W, Ht)].filter(function (x) {
-      return x && x.w >= CFG.minTerlihat;
-    });
-    if (!ada.length) return null;
-    var tw = 0, r = { sudut: 0, pinggul: 0, kepala: 0, vis: 0 };
-    ada.forEach(function (x) {
-      tw += x.w; r.vis += x.w;
-      r.sudut += x.sudut * x.w; r.pinggul += x.pinggul * x.w; r.kepala += x.kepala * x.w;
-    });
-    r.sudut /= tw; r.pinggul /= tw; r.kepala /= tw; r.vis /= ada.length;
-    return r;
-  }
-
-  function halusi(m) {
-    if (!halus) { halus = { sudut: m.sudut, pinggul: m.pinggul, kepala: m.kepala }; return halus; }
-    var a = CFG.alfa;
-    halus.sudut += a * (m.sudut - halus.sudut);
-    halus.pinggul += a * (m.pinggul - halus.pinggul);
-    halus.kepala += a * (m.kepala - halus.kepala);
-    return halus;
-  }
-
-  // 2,5 detik pertama setelah Mulai sholat: ukur tinggi pinggul saat berdiri tegak
-  function kalibrasi(m, now) {
-    if (!kalib) return;
-    if (!kalib.t0) kalib.t0 = now;
-    if (m.sudut < 35 && m.kepala > 1.8 && m.pinggul > 1.0) kalib.p.push(m.pinggul);
-    if (now - kalib.t0 >= 2500) {
-      if (kalib.p.length >= 8) {
-        kalib.p.sort(function (x, y) { return x - y; });
-        var med = kalib.p[Math.floor(kalib.p.length / 2)];
-        if (med > 0.9 && med < 3.5) basePing = med;
-        skala = med / 1.8;
-      }
-      kalib = null;
-    }
-  }
-
-  function analisis(lm, now) {
-    var ok = analisis2(lm, now);
+  function analisis(lm, lm3, now) {
+    var ok = analisis2(lm, lm3, now);
     if (ok) {
-      // badan sempat hilang lama: gerakan di antaranya tidak terlihat
-      if (terakhirValid && now - terakhirValid > 1200 && hitungAktif) {
+      // badan sempat hilang cukup lama (>= 4 detik): gerakan di antaranya tidak terlihat
+      if (terakhirValid && now - terakhirValid > 4000 && hitungAktif) {
         HIT.gap();
-        stabil = null; kandidat = null; halus = null;
+        POSE.gap();
       }
       terakhirValid = now;
     }
     if (hitungAktif) HIT.tik(now);
   }
 
-  function analisis2(lm, now) {
+  function analisis2(lm, lm3, now) {
     var W = elVideo.videoWidth;
     var Ht = elVideo.videoHeight;
     if (elOverlay.width !== W || elOverlay.height !== Ht) {
@@ -402,42 +317,22 @@
     var pk = rata(lm, SISI.kiri) >= rata(lm, SISI.kanan) ? SISI.kiri : SISI.kanan;
     gambar(lm, pk, W, Ht);
 
-    var g = gabung(lm, W, Ht);
-    if (!g) {
+    var res = POSE.prosesFrame(lm, lm3, W, Ht, now);
+    if (!res.valid) {
       info('Badan belum terlihat utuh dari samping. Geser HP atau mundur sedikit.');
       postur('cari', 'Badan belum utuh');
       debug('');
       return false;
     }
 
-    var m = halusi(g);
-    if (hitungAktif) kalibrasi(m, now);
-    var label = klasifikasi(m.sudut, m.pinggul, m.kepala);
-    info(Date.now() < pesanSampai ? pesan : (kalib ? 'Berdiri tegak 2 detik untuk kalibrasi, lalu takbir.' : ''));
-    postur(label || 'pindah', label || 'Berpindah');
-    debug('sudut ' + Math.round(m.sudut) + '  pinggul ' + m.pinggul.toFixed(1) +
-          '  kepala ' + m.kepala.toFixed(1) + '  sujud ' + HIT.sujud() + '/2  dasar ' + (basePing ? basePing.toFixed(1) : '-'));
-    proses(label, now);
+    var mt = res.metrik;
+    info(Date.now() < pesanSampai ? pesan : (res.kalibrasi ? 'Berdiri tegak 1,5 detik untuk kalibrasi, lalu takbir.' : ''));
+    postur(res.label || 'pindah', res.label || 'Berpindah');
+    debug('sudut ' + Math.round(mt.sudut) + (res.pakai3D ? '°3D' : '°2D') +
+          '  turun ' + mt.hipDrop.toFixed(1) + '  kep ' + mt.headRelHip.toFixed(1) +
+          '  sujud ' + HIT.sujud() + '/2' + (mt.terkalibrasi ? '  OK' : '  kalib'));
+    if (res.berubah && res.stabil) saatStabil(res.stabil, now);
     return true;
-  }
-
-  // Gerakan baru dianggap sah kalau bertahan beberapa saat (anti goyang)
-  function proses(label, now) {
-    if (label === null) {
-      if (!nullSejak) nullSejak = now;
-      if (now - nullSejak > 250) kandidat = null; // jeda panjang: mulai hitung lagi
-      return;
-    }
-    nullSejak = 0;
-    if (label !== kandidat) {
-      kandidat = label;
-      sejak = now;
-      return;
-    }
-    if (label !== stabil && now - sejak >= (CFG.tahan[label] || 350)) {
-      stabil = label;
-      saatStabil(label, now);
-    }
   }
 
   function saatStabil(label, now) {
@@ -462,7 +357,7 @@
   }
 
   function hentiSholat() {
-    hitungAktif = false; kalib = null; HIT.reset();
+    hitungAktif = false; POSE.reset(); HIT.reset();
     if (window.Riwayat) window.Riwayat.batal();
     perbaruiMulaiS();
   }
@@ -478,8 +373,8 @@
       if (!aktif) return;
     }
     if (window.Rakaat && window.Rakaat.ulang) window.Rakaat.ulang();
-    HIT.reset(); halus = null; skala = 1; basePing = null; kalib = { t0: 0, p: [] };
-    stabil = null; kandidat = null; terakhirValid = 0;
+    POSE.reset(); HIT.reset();
+    terakhirValid = 0;
     clearTimeout(timerMati);
     if (window.Riwayat) window.Riwayat.batal();
     hitungAktif = true;
@@ -520,8 +415,6 @@
   window.Kamera = {
     alihkan: alihkan,
     mulaiSholat: mulaiSholat,
-    resetSiklus: resetSiklus,
-    _proses: proses,
-    _klasifikasi: klasifikasi
+    resetSiklus: resetSiklus
   };
 })();

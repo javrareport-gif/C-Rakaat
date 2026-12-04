@@ -7,9 +7,12 @@ const root = path.join(__dirname, '..');
 const sumber = path.join(root, 'node_modules', '@mediapipe', 'tasks-vision');
 const libs = path.join(root, 'www', 'libs');
 const modelDir = path.join(root, 'www', 'models');
-const modelFile = path.join(modelDir, 'pose_landmarker_lite.task');
-const modelUrl =
-  'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
+const pakaiLite = process.argv.includes('--lite') || process.env.MODEL === 'lite';
+const modelNama = pakaiLite ? 'pose_landmarker_lite.task' : 'pose_landmarker_full.task';
+const modelFile = path.join(modelDir, modelNama);
+const modelUrl = pakaiLite
+  ? 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task'
+  : 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task';
 
 // Pastikan 4 file suara rakaat ada dan bukan file kosong; kalau tidak, build GAGAL (bukan diam-diam tanpa suara)
 function cekSuara() {
