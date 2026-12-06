@@ -22,6 +22,8 @@
   var elMuat = document.getElementById('muat');
   var elLayar = document.getElementById('layar');
   var elVideo = document.getElementById('video');
+  var elCanvasNative = document.getElementById('canvasNative');
+  var ctxNative = elCanvasNative ? elCanvasNative.getContext('2d') : null;
   var elOverlay = document.getElementById('overlay');
   var elInfo = document.getElementById('infoKamera');
   var elDebug = document.getElementById('debugKamera');
@@ -34,6 +36,11 @@
 
   var landmarker = null;
   var stream = null;
+  var nativeInfo = null; // { zoomMin, zoomMax, hasTorch, hasUltraWide } saat pakai Camera2 native
+  var nativeListener = null;
+  var nativeImg = new Image();
+  var nativeFrameSeq = 0;
+  var lastNativeSeq = -1;
   var aktif = false;
   var sibuk = false;
   var rafId = 0;
@@ -126,6 +133,11 @@
     }
   }
 
+  function nativePlugin() {
+    var C = window.Capacitor;
+    return (C && C.Plugins && C.Plugins.KameraAsli) || null;
+  }
+
   function formatZoom(z) {
     var r = Math.round(z * 10) / 10;
     return (Number.isInteger(r) ? String(r) : String(r).replace('.', ',')) + '×';
@@ -153,6 +165,17 @@
   }
 
   async function terapkanZoom(z) {
+    var np = nativePlugin();
+    if (np && nativeInfo) {
+      try {
+        var clamped = Math.max(nativeInfo.zoomMin, Math.min(nativeInfo.zoomMax, z));
+        await np.setZoom({ zoom: clamped });
+        zoomNilai = Math.round(clamped * 10) / 10;
+        try { localStorage.setItem('hitung-rakaat:zoom', String(zoomNilai)); } catch (e) { /* abaikan */ }
+      } catch (e) { /* abaikan */ }
+      perbaruiZoomBar();
+      return;
+    }
     try {
       if (!stream) return;
       var tr = stream.getVideoTracks()[0];
@@ -176,16 +199,30 @@
   }
 
   async function bangunZoomBar() {
-    if (!elZoomBar || !stream) return;
+    if (!elZoomBar) return;
+    if (!stream && !nativeInfo) return;
     elZoomBar.innerHTML = '';
-    var tr = stream.getVideoTracks()[0];
-    var cap = tr && tr.getCapabilities ? tr.getCapabilities() : null;
-    var adaZoom = !!(cap && cap.zoom && cap.zoom.max > cap.zoom.min);
+
+    var zMin = 1, zMax = 1, adaZoom = false;
+    var cap = null;
+    if (nativeInfo) {
+      zMin = nativeInfo.zoomMin || 1;
+      zMax = nativeInfo.zoomMax || 1;
+      adaZoom = zMax > zMin + 0.05;
+    } else if (stream) {
+      var tr = stream.getVideoTracks()[0];
+      cap = tr && tr.getCapabilities ? tr.getCapabilities() : null;
+      if (cap && cap.zoom && cap.zoom.max > cap.zoom.min) {
+        zMin = cap.zoom.min;
+        zMax = cap.zoom.max;
+        adaZoom = true;
+      }
+    }
     var adaTombol = false;
 
     if (adaZoom) {
-      var presets = hitungPresetZoom(cap.zoom.min, cap.zoom.max);
-      zoomNilai = Math.max(cap.zoom.min, Math.min(cap.zoom.max, zoomNilai));
+      var presets = hitungPresetZoom(zMin, zMax);
+      zoomNilai = Math.max(zMin, Math.min(zMax, zoomNilai));
       if (presets.length > 1 || presets[0] < 0.95) {
         presets.forEach(function (v) {
           var b = document.createElement('button');
@@ -200,8 +237,8 @@
       await terapkanZoom(zoomNilai);
     }
 
-    // Cek semua lensa belakang (Android WebView sering menaruh 0,6x di deviceId terpisah tanpa kata "back")
-    if (CFG.hadap === 'environment' && (!adaZoom || cap.zoom.min >= 0.95)) {
+    // Fallback multi-lensa WebView (hanya jika tidak pakai Camera2 native)
+    if (!nativeInfo && CFG.hadap === 'environment' && (!adaZoom || zMin >= 0.95)) {
       var dev = [];
       try {
         var semua = (await navigator.mediaDevices.enumerateDevices()).filter(function (d) {
@@ -253,7 +290,28 @@
   }
 
   async function terapkanFlash() {
-    if (!aktif || !stream) { tampilFlash(); return; }
+    if (!aktif) { tampilFlash(); return; }
+    var np = nativePlugin();
+    if (np && nativeInfo) {
+      if (nativeInfo.hasTorch) {
+        try {
+          await np.setFlash({ on: flashAktif });
+          document.body.classList.remove('flash-layar');
+          tampilFlash();
+          return;
+        } catch (e) { /* lanjut ke fallback */ }
+      }
+      if (CFG.hadap === 'user') {
+        tampilFlash();
+        if (flashAktif) pesanKu('Cahaya layar aktif (kamera depan tidak punya LED).');
+      } else if (flashAktif) {
+        flashAktif = false;
+        tampilFlash();
+        pesanKu('Flash LED tidak tersedia di kamera ini.');
+      }
+      return;
+    }
+    if (!stream) { tampilFlash(); return; }
     var tr = stream.getVideoTracks()[0];
     var cap = tr && tr.getCapabilities ? tr.getCapabilities() : null;
     if (cap && cap.torch) {
@@ -298,23 +356,55 @@
       return;
     }
 
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      info('Kamera tidak didukung di sini. Pakai APK, atau buka lewat localhost / https.');
-      return;
+    var np = nativePlugin();
+    if (np && elCanvasNative && ctxNative) {
+      try {
+        nativeFrameSeq = 0;
+        lastNativeSeq = -1;
+        nativeImg.onload = function () {
+          if (!aktif) return;
+          if (elCanvasNative.width !== nativeImg.naturalWidth || elCanvasNative.height !== nativeImg.naturalHeight) {
+            elCanvasNative.width = nativeImg.naturalWidth;
+            elCanvasNative.height = nativeImg.naturalHeight;
+          }
+          ctxNative.drawImage(nativeImg, 0, 0);
+          nativeFrameSeq += 1;
+        };
+        if (nativeListener && nativeListener.remove) { try { nativeListener.remove(); } catch (e) {} }
+        nativeListener = await np.addListener('frame', function (ev) {
+          if (aktif && ev && ev.dataUrl) nativeImg.src = ev.dataUrl;
+        });
+        nativeInfo = await np.mulai({ facing: CFG.hadap });
+        elVideo.hidden = true;
+        elCanvasNative.hidden = false;
+        elLayar.classList.remove('cermin');
+      } catch (e) {
+        nativeInfo = null;
+        info('Izin kamera ditolak atau kamera native gagal dibuka.');
+        return;
+      }
+    } else {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        info('Kamera tidak didukung di sini. Pakai APK, atau buka lewat localhost / https.');
+        return;
+      }
+
+      try {
+        stream = await bukaStream();
+      } catch (e) {
+        info('Izin kamera ditolak atau kamera tidak tersedia. Izinkan kamera di pengaturan aplikasi.');
+        return;
+      }
+
+      if (elCanvasNative) elCanvasNative.hidden = true;
+      elVideo.hidden = false;
+      elVideo.srcObject = stream;
+      try { await elVideo.play(); } catch (e) { /* abaikan */ }
+      elLayar.classList.toggle('cermin', CFG.hadap === 'user');
     }
 
-    try {
-      stream = await bukaStream();
-    } catch (e) {
-      info('Izin kamera ditolak atau kamera tidak tersedia. Izinkan kamera di pengaturan aplikasi.');
-      return;
-    }
-
-    elVideo.srcObject = stream;
-    try { await elVideo.play(); } catch (e) { /* abaikan */ }
-    elLayar.classList.toggle('cermin', CFG.hadap === 'user');
     await bangunZoomBar();
-    setTimeout(function () { if (aktif && stream) bangunZoomBar(); }, 300);
+    if (!nativeInfo) setTimeout(function () { if (aktif && stream) bangunZoomBar(); }, 300);
 
     POSE.reset();
     HIT.reset();
@@ -336,6 +426,15 @@
     tampilFlash();
     cancelAnimationFrame(rafId);
     clearTimeout(timerMati);
+    var np = nativePlugin();
+    if (nativeInfo && np) {
+      try { np.berhenti(); } catch (e) { /* abaikan */ }
+      nativeInfo = null;
+    }
+    if (nativeListener && nativeListener.remove) {
+      try { nativeListener.remove(); } catch (e) { /* abaikan */ }
+      nativeListener = null;
+    }
     if (stream) {
       stream.getTracks().forEach(function (t) {
         try { t.applyConstraints({ advanced: [{ torch: false }] }); } catch (e) { /* abaikan */ }
@@ -345,6 +444,8 @@
     }
     if (elZoomBar) { elZoomBar.hidden = true; elZoomBar.innerHTML = ''; }
     if (elZoomPod) elZoomPod.hidden = true;
+    if (elCanvasNative) elCanvasNative.hidden = true;
+    elVideo.hidden = false;
     elVideo.srcObject = null;
     ctx.clearRect(0, 0, elOverlay.width, elOverlay.height);
     elBox.hidden = true;
@@ -365,11 +466,20 @@
     rafId = requestAnimationFrame(loop);
     if (now - lastTime < 1000 / CFG.fps) return;
     lastTime = now;
-    if (elVideo.readyState < 2 || elVideo.currentTime === lastVideoTime) return;
-    lastVideoTime = elVideo.currentTime;
+
+    var sumber = null;
+    if (nativeInfo && elCanvasNative) {
+      if (elCanvasNative.width < 2 || nativeFrameSeq === lastNativeSeq) return;
+      lastNativeSeq = nativeFrameSeq;
+      sumber = elCanvasNative;
+    } else {
+      if (elVideo.readyState < 2 || elVideo.currentTime === lastVideoTime) return;
+      lastVideoTime = elVideo.currentTime;
+      sumber = elVideo;
+    }
 
     var hasil;
-    try { hasil = landmarker.detectForVideo(elVideo, now); } catch (e) { return; }
+    try { hasil = landmarker.detectForVideo(sumber, now); } catch (e) { return; }
     var lm = hasil && hasil.landmarks && hasil.landmarks[0];
     var lm3 = hasil && hasil.worldLandmarks && hasil.worldLandmarks[0];
     analisis(lm, lm3, now);
@@ -425,8 +535,8 @@
   }
 
   function analisis2(lm, lm3, now) {
-    var W = elVideo.videoWidth;
-    var Ht = elVideo.videoHeight;
+    var W = nativeInfo && elCanvasNative ? elCanvasNative.width : elVideo.videoWidth;
+    var Ht = nativeInfo && elCanvasNative ? elCanvasNative.height : elVideo.videoHeight;
     if (elOverlay.width !== W || elOverlay.height !== Ht) {
       elOverlay.width = W;
       elOverlay.height = Ht;
