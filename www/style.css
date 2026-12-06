@@ -281,6 +281,12 @@ body.kamera-on { --cincin: min(42vw, 18dvh, 168px); }
   color: var(--accent);
   font-weight: 700;
 }
+.zoom-info {
+  padding: 0 8px;
+  font-size: .72rem;
+  color: var(--dim);
+  white-space: nowrap;
+}
 
 body.flash-layar::after {
   content: "";

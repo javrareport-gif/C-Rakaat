@@ -200,24 +200,35 @@
       await terapkanZoom(zoomNilai);
     }
 
-    // Cek juga apakah ada >1 lensa belakang (banyak HP Android menaruh lensa 0,5x/0,6x di deviceId terpisah)
+    // Cek semua lensa belakang (Android WebView sering menaruh 0,6x di deviceId terpisah tanpa kata "back")
     if (CFG.hadap === 'environment' && (!adaZoom || cap.zoom.min >= 0.95)) {
       var dev = [];
       try {
-        dev = (await navigator.mediaDevices.enumerateDevices()).filter(function (d) {
-          return d.kind === 'videoinput' && /back|rear|belakang|environment/i.test(d.label);
+        var semua = (await navigator.mediaDevices.enumerateDevices()).filter(function (d) {
+          return d.kind === 'videoinput';
         });
+        dev = semua.filter(function (d) {
+          return !/front|depan|user|selfie/i.test(d.label || '');
+        });
+        if (dev.length < 2 && semua.length >= 3) dev = semua;
       } catch (e) { /* abaikan */ }
       if (dev.length >= 2) {
         var bLensa = document.createElement('button');
         bLensa.type = 'button';
         bLensa.className = 'lensa-pil';
-        bLensa.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.2"/></svg><span>' + (lensaId ? 'Lensa lain' : '0,5–0,6×') + '</span>';
+        bLensa.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.2"/></svg><span>' + (lensaId ? 'Ganti lensa (' + dev.length + ')' : 'Lensa 0,5–0,6× (' + dev.length + ')') + '</span>';
         bLensa.setAttribute('aria-pressed', String(!!lensaId));
         bLensa.addEventListener('click', function () { gantiLensa(dev); });
         elZoomBar.appendChild(bLensa);
         adaTombol = true;
       }
+    }
+    if (!adaTombol && CFG.hadap === 'environment') {
+      var infoZ = document.createElement('span');
+      infoZ.className = 'zoom-info';
+      infoZ.textContent = '1× (WebView HP hanya buka 1 lensa)';
+      elZoomBar.appendChild(infoZ);
+      adaTombol = true;
     }
     elZoomBar.hidden = !adaTombol;
     if (elZoomPod) elZoomPod.hidden = !adaTombol;
@@ -303,6 +314,7 @@
     try { await elVideo.play(); } catch (e) { /* abaikan */ }
     elLayar.classList.toggle('cermin', CFG.hadap === 'user');
     await bangunZoomBar();
+    setTimeout(function () { if (aktif && stream) bangunZoomBar(); }, 300);
 
     POSE.reset();
     HIT.reset();
