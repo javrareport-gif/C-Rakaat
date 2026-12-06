@@ -14,6 +14,8 @@ import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraDevice;
 import android.hardware.camera2.CameraManager;
 import android.hardware.camera2.CaptureRequest;
+import android.hardware.camera2.params.OutputConfiguration;
+import android.hardware.camera2.params.SessionConfiguration;
 import android.media.Image;
 import android.media.ImageReader;
 import android.os.Build;
@@ -21,7 +23,7 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.util.Base64;
 import android.util.Range;
-import android.util.Size;
+import android.util.SizeF;
 import android.view.Surface;
 
 import androidx.annotation.NonNull;
@@ -60,7 +62,9 @@ public class KameraAsliPlugin extends Plugin {
 
     private String currentCamId;
     private String ultraWideId;
+    private boolean ultraIsPhysical = false;
     private String mainBackId;
+    private String camDebug = "";
     private int sensorOrientation = 90;
     private boolean isFront = false;
     private float zoomMin = 1.0f;
@@ -97,6 +101,10 @@ public class KameraAsliPlugin extends Plugin {
         // Jika HP menaruh lensa 0,6x di cameraId fisik terpisah (zoomMin >= 0.95)
         if (!isFront && ultraWideId != null && mainBackId != null) {
             boolean perluUltra = z < 0.95f;
+            if (ultraIsPhysical) {
+                bukaUlangPhysical(call, perluUltra ? ultraWideId : null);
+                return;
+            }
             String targetId = perluUltra ? ultraWideId : mainBackId;
             if (!targetId.equals(currentCamId)) {
                 currentCamId = targetId;
@@ -160,15 +168,16 @@ public class KameraAsliPlugin extends Plugin {
         int targetFacing = front ? CameraCharacteristics.LENS_FACING_FRONT : CameraCharacteristics.LENS_FACING_BACK;
         currentCamId = null;
         ultraWideId = null;
+        ultraIsPhysical = false;
         mainBackId = null;
         zoomMin = 1.0f;
         zoomMax = 1.0f;
         hasTorch = false;
 
         String bestId = null;
-        float bestFocal = Float.MAX_VALUE;
         float wideZoomMin = 1.0f;
         float wideZoomMax = 1.0f;
+        StringBuilder dbg = new StringBuilder();
 
         List<String> backIds = new ArrayList<>();
         for (String id : manager.getCameraIdList()) {
@@ -182,10 +191,11 @@ public class KameraAsliPlugin extends Plugin {
         if (front) {
             currentCamId = bestId;
             bacaKemampuan(currentCamId);
+            camDebug = "front:" + currentCamId;
             return;
         }
 
-        // Cari kamera belakang utama (biasanya yang punya rentang zoom terluas atau ID pertama)
+        // Cari kamera belakang utama (yang punya rentang zoom terluas atau ID pertama)
         for (String id : backIds) {
             CameraCharacteristics ch = manager.getCameraCharacteristics(id);
             float zMin = 1.0f, zMax = 1.0f;
@@ -196,6 +206,8 @@ public class KameraAsliPlugin extends Plugin {
                     zMax = zr.getUpper();
                 }
             }
+            if (dbg.length() > 0) dbg.append(", ");
+            dbg.append(id).append(":").append(Math.round(fovDerajat(id))).append("d(").append(zMin).append("-").append(zMax).append("x)");
             if (zMin < 0.95f && (zMax - zMin) >= (wideZoomMax - wideZoomMin)) {
                 bestId = id;
                 wideZoomMin = zMin;
@@ -204,41 +216,59 @@ public class KameraAsliPlugin extends Plugin {
         }
         mainBackId = bestId;
 
-        // Jika kamera utama belum punya zoom < 1.0, cari lensa ultrawide dari focal length terkecil
-        if (wideZoomMin >= 0.95f && backIds.size() >= 2) {
-            float mainFocal = focalPertama(mainBackId);
+        // Jika kamera utama belum punya zoom < 1.0, cari lensa ultrawide dari FOV terlebar
+        if (wideZoomMin >= 0.95f) {
+            float mainFov = fovDerajat(mainBackId);
+            float bestFov = mainFov * 1.15f;
             for (String id : backIds) {
                 if (id.equals(mainBackId)) continue;
-                float f = focalPertama(id);
-                if (f > 0 && mainFocal > 0 && f < mainFocal * 0.78f && f < bestFocal) {
-                    bestFocal = f;
+                float fov = fovDerajat(id);
+                if (fov > bestFov) {
+                    bestFov = fov;
                     ultraWideId = id;
+                    ultraIsPhysical = false;
+                }
+            }
+            // Cek juga physicalCameraIds di dalam logical camera (Android 9+)
+            if (ultraWideId == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && mainBackId != null) {
+                CameraCharacteristics mainCh = manager.getCameraCharacteristics(mainBackId);
+                for (String pid : mainCh.getPhysicalCameraIds()) {
+                    float fov = fovDerajat(pid);
+                    dbg.append(" p").append(pid).append(":").append(Math.round(fov)).append("d");
+                    if (fov > bestFov) {
+                        bestFov = fov;
+                        ultraWideId = pid;
+                        ultraIsPhysical = true;
+                    }
                 }
             }
         }
 
-        currentCamId = (currentZoom < 0.95f && ultraWideId != null) ? ultraWideId : mainBackId;
+        currentCamId = (currentZoom < 0.95f && ultraWideId != null && !ultraIsPhysical) ? ultraWideId : mainBackId;
         bacaKemampuan(mainBackId);
         if (ultraWideId != null && zoomMin >= 0.95f) {
-            float mainF = focalPertama(mainBackId);
-            float ultraF = focalPertama(ultraWideId);
-            if (mainF > 0 && ultraF > 0) {
-                float ratio = Math.round((ultraF / mainF) * 10f) / 10f;
-                zoomMin = Math.max(0.4f, Math.min(0.8f, ratio));
+            float mainFov = fovDerajat(mainBackId);
+            float ultraFov = fovDerajat(ultraWideId);
+            if (mainFov > 0 && ultraFov > mainFov) {
+                double ratio = Math.tan(Math.toRadians(mainFov / 2.0)) / Math.tan(Math.toRadians(ultraFov / 2.0));
+                zoomMin = Math.max(0.4f, Math.min(0.8f, Math.round(ratio * 10f) / 10f));
             } else {
                 zoomMin = 0.6f;
             }
         }
+        camDebug = dbg.toString();
     }
 
-    private float focalPertama(String id) {
+    private float fovDerajat(String id) {
         try {
             CameraCharacteristics ch = manager.getCameraCharacteristics(id);
             float[] fl = ch.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
-            return (fl != null && fl.length > 0) ? fl[0] : -1f;
-        } catch (Exception e) {
-            return -1f;
-        }
+            SizeF phys = ch.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE);
+            if (fl != null && fl.length > 0 && phys != null && phys.getWidth() > 0 && fl[0] > 0) {
+                return (float) Math.toDegrees(2.0 * Math.atan(phys.getWidth() / (2.0 * fl[0])));
+            }
+        } catch (Exception ignored) {}
+        return 0f;
     }
 
     private void bacaKemampuan(String id) throws CameraAccessException {
@@ -261,6 +291,13 @@ public class KameraAsliPlugin extends Plugin {
             Float dz = ch.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM);
             if (dz != null && dz > 1.0f) zoomMax = dz;
         }
+    }
+
+    private String activePhysicalId = null;
+
+    private void bukaUlangPhysical(PluginCall call, String physicalId) {
+        activePhysicalId = physicalId;
+        bukaUlangId(call, mainBackId);
     }
 
     private void bukaUlangId(PluginCall call, String id) {
@@ -329,7 +366,7 @@ public class KameraAsliPlugin extends Plugin {
             previewBuilder.addTarget(surf);
             previewBuilder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
 
-            cameraDevice.createCaptureSession(Collections.singletonList(surf), new CameraCaptureSession.StateCallback() {
+            CameraCaptureSession.StateCallback cb = new CameraCaptureSession.StateCallback() {
                 @Override
                 public void onConfigured(@NonNull CameraCaptureSession session) {
                     captureSession = session;
@@ -340,6 +377,7 @@ public class KameraAsliPlugin extends Plugin {
                         res.put("zoomMax", zoomMax);
                         res.put("hasTorch", hasTorch);
                         res.put("hasUltraWide", ultraWideId != null || zoomMin < 0.95f);
+                        res.put("camDebug", camDebug);
                         call.resolve(res);
                     }
                 }
@@ -348,7 +386,21 @@ public class KameraAsliPlugin extends Plugin {
                 public void onConfigureFailed(@NonNull CameraCaptureSession session) {
                     if (call != null) call.reject("Gagal konfigurasi session kamera.");
                 }
-            }, bgHandler);
+            };
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && activePhysicalId != null) {
+                OutputConfiguration outCfg = new OutputConfiguration(surf);
+                outCfg.setPhysicalCameraId(activePhysicalId);
+                SessionConfiguration sessCfg = new SessionConfiguration(
+                    SessionConfiguration.SESSION_REGULAR,
+                    Collections.singletonList(outCfg),
+                    command -> bgHandler.post(command),
+                    cb
+                );
+                cameraDevice.createCaptureSession(sessCfg);
+            } else {
+                cameraDevice.createCaptureSession(Collections.singletonList(surf), cb, bgHandler);
+            }
         } catch (Exception e) {
             if (call != null) call.reject("Gagal mulai session: " + e.getMessage());
         }
@@ -433,6 +485,7 @@ public class KameraAsliPlugin extends Plugin {
 
     private void tutupKamera() {
         torchOn = false;
+        activePhysicalId = null;
         tutupSessionSaja();
     }
 }

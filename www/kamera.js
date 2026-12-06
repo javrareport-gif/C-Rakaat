@@ -566,7 +566,8 @@
     postur(res.label || 'pindah', res.label || 'Berpindah');
     debug('sudut ' + Math.round(mt.sudut) + (res.pakai3D ? '°3D' : '°2D') +
           '  turun ' + mt.hipDrop.toFixed(1) + '  kep ' + mt.headRelHip.toFixed(1) +
-          '  sujud ' + HIT.sujud() + '/2' + (mt.terkalibrasi ? '  OK' : '  kalib'));
+          '  sujud ' + HIT.sujud() + '/2' + (mt.terkalibrasi ? '  OK' : '  kalib') +
+          (nativeInfo && nativeInfo.camDebug ? '  [' + nativeInfo.camDebug + ']' : ''));
     if (res.berubah && res.stabil) saatStabil(res.stabil, now);
     perbaruiSujudUI();
     return true;
