@@ -77,9 +77,11 @@
     var hariIni = {};
     L.forEach(function (x) { if (hariKey(x.t) === hariKey(now)) hariIni[x.s] = x; });
     out += '<h3>Hari ini</h3><div class="hari">';
+    var svgYa = '<svg class="ik-hari" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5l4.2 4.2 8.8-9"/></svg>';
+    var svgBelum = '<svg class="ik-hari redup" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7l5 5-5 5-5-5 5-5z"/></svg>';
     URUT.forEach(function (id) {
       var x = hariIni[id];
-      out += '<div class="' + (x ? 'ya' : '') + '"><b>' + (x ? '\u2713' : '\u00B7') + '</b><span>' + NAMA[id] + '</span><small>' + (x ? jam(x.t) : '-') + '</small></div>';
+      out += '<div class="' + (x ? 'ya' : '') + '">' + (x ? svgYa : svgBelum) + '<span>' + NAMA[id] + '</span><small>' + (x ? jam(x.t) : '-') + '</small></div>';
     });
     out += '</div>';
 
@@ -134,5 +136,12 @@
     return out;
   }
 
-  window.Riwayat = { postur: postur, rakaat: rakaat, batal: batal, alarm: alarm, hapus: hapus, html: html };
+  function ringkasHariIni() {
+    var L = muat(), now = Date.now(), map = {}, n = 0;
+    L.forEach(function (x) { if (hariKey(x.t) === hariKey(now)) map[x.s] = jam(x.t); });
+    URUT.forEach(function (id) { if (map[id]) n += 1; });
+    return { selesai: n, jam: map };
+  }
+
+  window.Riwayat = { postur: postur, rakaat: rakaat, batal: batal, alarm: alarm, hapus: hapus, html: html, hariIni: ringkasHariIni };
 })();

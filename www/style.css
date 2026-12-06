@@ -1,174 +1,951 @@
-/* Hitung rakaat v6 — gelap datar, tanpa gradien. Blur cuma di dua dock. */
-body[data-sholat="subuh"]  { --accent:#f2c26b; }
-body[data-sholat="dzuhur"] { --accent:#7fb8f5; }
-body[data-sholat="ashar"]  { --accent:#f0a56a; }
-body[data-sholat="maghrib"]{ --accent:#ee8a94; }
-body[data-sholat="isya"]   { --accent:#62d9c0; }
+/* Hitung Rakaat v18 — Sanctuary Mihrab & Liquid Glass Islamic UI (ringan & 60fps di Android WebView) */
+:root {
+  color-scheme: dark;
+  --bg: #060e0b;
+  --surface: #0b1813;
+  --surface-2: #12251d;
+  --glass: rgba(11, 24, 19, .64);
+  --glass-hi: rgba(255, 255, 255, .28);
+  --glass-lo: rgba(255, 255, 255, .07);
+  --ink: #f4f0e6;
+  --dim: #b0beb6;
+  --garis: rgba(244, 240, 230, .12);
+  --tepi: rgba(217, 177, 102, .26);
+  --tepi-halus: rgba(244, 240, 230, .12);
+  --bahaya: #e5484d;
+  --accent: #e8bf6a;
+  --ease: cubic-bezier(.22, 1, .36, 1);
+}
+
+/* Nuansa atmosfer halus mengikuti waktu sholat */
+body[data-sholat="subuh"]   { --accent: #e8bf6a; --bg: #060e0b; --surface: #0b1813; --surface-2: #13261e; --tepi: rgba(232, 191, 106, .26); }
+body[data-sholat="dzuhur"]  { --accent: #7cc4fa; --bg: #060d14; --surface: #0b1622; --surface-2: #122334; --tepi: rgba(124, 196, 250, .25); }
+body[data-sholat="ashar"]   { --accent: #f0a969; --bg: #100b06; --surface: #1b130b; --surface-2: #281d12; --tepi: rgba(240, 169, 105, .26); }
+body[data-sholat="maghrib"] { --accent: #f0929b; --bg: #11080d; --surface: #1c0e16; --surface-2: #2a1622; --tepi: rgba(240, 146, 155, .25); }
+body[data-sholat="isya"]    { --accent: #5cdbb8; --bg: #050d0c; --surface: #0a1816; --surface-2: #112623; --tepi: rgba(92, 219, 184, .25); }
 
 * { box-sizing: border-box; }
-html { height: 100%; background: #0b0c10; }
-body {
-  --cincin: min(68vw, 34dvh, 290px);
-  --ink: #eceef2; --dim: rgba(236,238,242,.55); --garis: rgba(255,255,255,.09);
-  --tepi: rgba(255,255,255,.12); --kaca: rgba(30,32,40,.62); --kartu: #12141a;
-  margin: 0; min-height: 100dvh; color: var(--ink); background: #0b0c10;
-  font: 400 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  -webkit-tap-highlight-color: transparent;
+::selection { background: var(--accent); color: #060e0b; }
+
+html {
+  height: 100%;
+  background: var(--bg);
+  accent-color: var(--accent);
+  scrollbar-color: rgba(217, 177, 102, .35) transparent;
+  scrollbar-width: thin;
 }
-body.kamera-on { --cincin: min(48vw, 21dvh, 190px); }
+
+body {
+  --cincin: min(58vw, 27dvh, 240px);
+  margin: 0;
+  min-height: 100dvh;
+  color: var(--ink);
+  background: var(--bg);
+  font: 400 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  overflow-x: hidden;
+  transition: background-color .4s var(--ease);
+}
+body.kamera-on { --cincin: min(42vw, 18dvh, 168px); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
-.app {
-  min-height: 100dvh; max-width: 520px; margin: 0 auto;
-  display: flex; flex-direction: column; gap: 12px;
-  padding: calc(96px + env(safe-area-inset-top, 0px)) 16px calc(150px + env(safe-area-inset-bottom, 0px));
+/* Latar belakang ubin bintang 8 sudut Islami + cahaya atas lembut (statis, 0% beban CPU) */
+.bg-girih {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(ellipse 85% 44% at 50% -6%, color-mix(in oklab, var(--accent) 15%, transparent), transparent 72%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cg fill='none' stroke='%23e8bf6a' stroke-opacity='.055' stroke-width='1'%3E%3Crect x='16' y='16' width='32' height='32'/%3E%3Crect x='16' y='16' width='32' height='32' transform='rotate(45 32 32)'/%3E%3Ccircle cx='32' cy='32' r='6'/%3E%3C/g%3E%3C/svg%3E");
+  transition: background-color .4s var(--ease);
 }
 
-/* Dock = liquid glass: kaca bening, tepi terang, blur + saturasi. Tanpa gradien. */
-.dock {
-  position: fixed; z-index: 5; left: 50%; transform: translateX(-50%);
-  width: min(calc(100% - 24px), 496px);
-  background: rgba(255,255,255,.075); border: 1px solid rgba(255,255,255,.2);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.5), inset 0 -1px 0 rgba(255,255,255,.1), inset 0 0 14px rgba(255,255,255,.06), 0 10px 28px rgba(0,0,0,.45);
-  -webkit-backdrop-filter: blur(22px) saturate(180%); backdrop-filter: blur(22px) saturate(180%);
+.app {
+  position: relative;
+  z-index: 1;
+  min-height: 100dvh;
+  max-width: 520px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: calc(118px + env(safe-area-inset-top, 0px)) 14px calc(156px + env(safe-area-inset-bottom, 0px));
 }
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .dock { background: #1c1f28; } }
-@media (prefers-reduced-transparency: reduce) { .dock { background: #1c1f28; -webkit-backdrop-filter: none; backdrop-filter: none; } }
+
+/* Liquid Glass Dockbar (atas & bawah) */
+.dock {
+  position: fixed;
+  z-index: 10;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(calc(100% - 20px), 500px);
+  background: linear-gradient(180deg, rgba(255, 255, 255, .11), rgba(255, 255, 255, .03)), var(--glass);
+  border: 1px solid rgba(255, 255, 255, .20);
+  box-shadow:
+    inset 0 1px 0 var(--glass-hi),
+    inset 0 -1px 0 var(--glass-lo),
+    0 14px 34px rgba(0, 0, 0, .52);
+  -webkit-backdrop-filter: blur(22px) saturate(185%);
+  backdrop-filter: blur(22px) saturate(185%);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .dock { background: var(--surface); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .dock { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
 
 .dock.atas {
-  top: calc(10px + env(safe-area-inset-top, 0px)); padding: 6px; border-radius: 24px;
-  display: flex; flex-direction: column; gap: 4px;
+  top: calc(8px + env(safe-area-inset-top, 0px));
+  padding: 7px 8px 6px;
+  border-radius: 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
 }
-.pilih { display: flex; gap: 2px; }
+
+.baris-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 6px;
+}
+.hijri-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent);
+}
+.hijri-wrap svg {
+  width: 13px;
+  height: 13px;
+  fill: currentColor;
+  stroke: none;
+  flex-shrink: 0;
+}
+.hijri {
+  font-size: .72rem;
+  font-weight: 600;
+  color: var(--accent);
+  letter-spacing: .02em;
+  white-space: nowrap;
+}
+.waktu-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 2px 9px;
+  border: 1px solid var(--tepi-halus);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .05);
+  color: var(--dim);
+  font: inherit;
+  font-size: .72rem;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: color .18s var(--ease), border-color .18s var(--ease);
+}
+.waktu-btn:hover { color: var(--ink); border-color: var(--tepi); }
+.waktu-btn svg { width: 13px; height: 13px; fill: none; stroke: var(--accent); stroke-width: 1.9; flex-shrink: 0; }
+
+.pilih { display: flex; gap: 3px; }
 .pilih button {
-  flex: 1; min-width: 0; height: 38px; border: 0; border-radius: 18px; background: transparent;
-  color: var(--dim); font: inherit; font-size: .8rem; font-weight: 500; cursor: pointer;
-  transition: background-color .2s, color .2s;
+  flex: 1;
+  min-width: 0;
+  min-height: 46px;
+  padding: 4px 2px;
+  border: 0;
+  border-radius: 19px;
+  background: transparent;
+  color: var(--dim);
+  font: inherit;
+  font-size: .76rem;
+  font-weight: 500;
+  line-height: 1.15;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+  transition: background-color .22s var(--ease), color .22s var(--ease), transform .14s var(--ease);
 }
-.pilih button[aria-pressed="true"] { background: rgba(255,255,255,.12); color: var(--accent); font-weight: 700; box-shadow: inset 0 1px 0 rgba(255,255,255,.14); }
-.waktu { margin: 0; padding: 0 8px 2px; text-align: center; font-size: .68rem; letter-spacing: .04em; color: var(--dim); font-variant-numeric: tabular-nums; }
+.pilih button:active { transform: scale(.94); }
+.pilih button::after {
+  font-family: "Noto Naskh Arabic", "Amiri", "Traditional Arabic", serif;
+  font-size: .72rem;
+  opacity: .75;
+  font-weight: 400;
+}
+.pilih button[data-id="subuh"]::after   { content: "الفجر"; }
+.pilih button[data-id="dzuhur"]::after  { content: "الظهر"; }
+.pilih button[data-id="ashar"]::after   { content: "العصر"; }
+.pilih button[data-id="maghrib"]::after { content: "المغرب"; }
+.pilih button[data-id="isya"]::after    { content: "العشاء"; }
+
+.pilih button:hover { color: var(--ink); }
+.pilih button[aria-pressed="true"] {
+  background: linear-gradient(180deg, rgba(255, 255, 255, .17), rgba(255, 255, 255, .06));
+  color: var(--accent);
+  font-weight: 700;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .34), inset 0 0 0 1px var(--tepi);
+}
+.pilih button[aria-pressed="true"]::after { opacity: 1; }
 
 /* Kamera */
-.layar { position: relative; width: 100%; height: 30dvh; border-radius: 20px; overflow: hidden; background: #000; border: 1px solid var(--tepi); }
+.layar {
+  position: relative;
+  width: 100%;
+  height: 27dvh;
+  border-radius: 24px;
+  overflow: hidden;
+  background: #030706;
+  border: 1px solid var(--tepi);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, .45);
+}
 .layar video, .layar canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .layar.cermin video, .layar.cermin canvas { transform: scaleX(-1); }
-.layar b { position: absolute; width: 16px; height: 16px; border: 0 solid var(--accent); opacity: .8; z-index: 2; }
-.layar .s1 { top: 10px; left: 10px; border-top-width: 2px; border-left-width: 2px; border-top-left-radius: 6px; }
-.layar .s2 { top: 10px; right: 10px; border-top-width: 2px; border-right-width: 2px; border-top-right-radius: 6px; }
-.layar .s3 { bottom: 10px; left: 10px; border-bottom-width: 2px; border-left-width: 2px; border-bottom-left-radius: 6px; }
-.layar .s4 { bottom: 10px; right: 10px; border-bottom-width: 2px; border-right-width: 2px; border-bottom-right-radius: 6px; }
-.info { margin: 8px 0 0; min-height: 1.2em; text-align: center; font-size: .85rem; color: var(--dim); }
+.layar b { position: absolute; width: 18px; height: 18px; border: 0 solid var(--accent); opacity: .88; z-index: 2; }
+.layar .s1 { top: 10px; left: 10px; border-top-width: 2px; border-left-width: 2px; border-top-left-radius: 7px; }
+.layar .s2 { top: 10px; right: 10px; border-top-width: 2px; border-right-width: 2px; border-top-right-radius: 7px; }
+.layar .s3 { bottom: 10px; left: 10px; border-bottom-width: 2px; border-left-width: 2px; border-bottom-left-radius: 7px; }
+.layar .s4 { bottom: 10px; right: 10px; border-bottom-width: 2px; border-right-width: 2px; border-bottom-right-radius: 7px; }
 
-/* Kartu cincin (datar, tanpa blur) */
-.tengah {
-  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 14px; padding: 22px 16px; background: var(--kartu); border: 1px solid var(--tepi); border-radius: 28px; contain: layout paint;
+/* Kapsul khusus rasio zoom optik (1x, 2x, 3x, dst.) terpisah dari arah kamera */
+.zoom-pod {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 8px auto 0;
+  padding: 4px 8px 4px 10px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .09), rgba(255, 255, 255, .02)), var(--surface);
+  border: 1px solid var(--tepi);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 8px 20px rgba(0, 0, 0, .38);
 }
+.zoom-pod[hidden] { display: none; }
+.zoom-ikon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--accent);
+  padding-right: 4px;
+  border-right: 1px solid var(--garis);
+}
+.zoom-ikon svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+.zoom-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.zoom-bar[hidden] { display: none; }
+.zoom-bar button {
+  min-width: 38px;
+  height: 34px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .05);
+  color: var(--dim);
+  font: inherit;
+  font-size: .74rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: background-color .18s var(--ease), color .18s var(--ease), border-color .18s var(--ease), transform .14s var(--ease);
+}
+.zoom-bar button:active { transform: scale(.92); }
+.zoom-bar button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.zoom-bar button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: color-mix(in oklab, var(--accent) 20%, var(--surface-2));
+  color: var(--accent);
+  font-weight: 700;
+}
+
+body.flash-layar::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  pointer-events: none;
+  border: 14px solid rgba(255, 248, 232, .92);
+  box-shadow: inset 0 0 44px rgba(255, 248, 232, .55);
+}
+
+.info { margin: 6px 0 0; min-height: 1.2em; text-align: center; font-size: .84rem; color: var(--dim); }
+
+/* Kartu Utama Sanctuary Mihrab */
+.tengah {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 12px 18px 20px;
+  background:
+    radial-gradient(circle at 50% 0%, color-mix(in oklab, var(--accent) 11%, transparent), transparent 60%),
+    var(--surface);
+  border: 1px solid var(--tepi);
+  border-radius: 44px 44px 28px 28px;
+  contain: layout paint;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), 0 16px 40px rgba(0, 0, 0, .42);
+  transition: background-color .4s var(--ease), border-color .4s var(--ease);
+}
+
+.mihrab-arch {
+  width: min(86%, 310px);
+  height: 44px;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+body.kamera-on .mihrab-arch { height: 28px; }
+.mihrab-arch svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.qandil {
+  transform-origin: 160px 3px;
+  animation: ayunLampu 5.5s ease-in-out infinite alternate;
+}
+@keyframes ayunLampu {
+  from { transform: rotate(-2deg); }
+  to   { transform: rotate(2deg); }
+}
+
+.medali-sholat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  margin-top: -4px;
+}
+body.kamera-on .medali-sholat { display: none; }
+.arab-judul {
+  font-family: "Noto Naskh Arabic", "Amiri", "Traditional Arabic", serif;
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: var(--accent);
+  line-height: 1.25;
+}
+.sub-judul {
+  font-size: .74rem;
+  font-weight: 600;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+/* Astrolabe + Rub el Hizb Rakaat Dial */
 .cincin { position: relative; width: var(--cincin); aspect-ratio: 1; }
-.cincin svg { width: 100%; height: 100%; overflow: visible; }
-.seg { fill: none; stroke: var(--garis); stroke-width: 6; stroke-linecap: round; transition: stroke .3s; }
+.cincin svg { position: relative; width: 100%; height: 100%; overflow: visible; }
+.cincin .astrolabe {
+  position: absolute;
+  inset: 0;
+  color: var(--accent);
+  opacity: .24;
+  pointer-events: none;
+  animation: putarHalus 84s linear infinite;
+}
+@keyframes putarHalus { to { transform: rotate(360deg); } }
+
+.cincin .khatam {
+  position: absolute;
+  inset: 0;
+  color: var(--accent);
+  opacity: .20;
+  pointer-events: none;
+}
+.seg { fill: none; stroke: var(--garis); stroke-width: 7; stroke-linecap: round; transition: stroke .32s var(--ease); }
 .seg.isi { stroke: var(--accent); }
 .cincin.selesai .seg.isi { animation: napas 2.4s ease-in-out infinite; }
 .pusat { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-.angka { font-size: calc(var(--cincin) * .5); font-weight: 200; line-height: 1; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
-.dari { margin-top: 6px; font-size: .7rem; letter-spacing: .16em; text-transform: uppercase; color: var(--dim); }
+.angka {
+  font-size: calc(var(--cincin) * .42);
+  font-weight: 300;
+  line-height: 1;
+  letter-spacing: -.04em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.angka.lompat { animation: lompatAngka .34s var(--ease); }
+@keyframes lompatAngka {
+  0%   { transform: scale(.86); opacity: .7; }
+  55%  { transform: scale(1.14); opacity: 1; }
+  100% { transform: scale(1); }
+}
 
-.postur { display: inline-flex; align-items: center; gap: 9px; padding: 7px 14px; border: 1px solid var(--tepi); border-radius: 999px; font-size: .7rem; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; }
-.postur i { width: 7px; height: 7px; border-radius: 50%; background: var(--garis); }
+.dari {
+  margin-top: 4px;
+  font-size: .7rem;
+  font-weight: 600;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+/* Indikator Tasbih 2 Sujud di dalam dial */
+.tasbih-sujud {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 7px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .04);
+  border: 1px solid var(--tepi-halus);
+}
+body.kamera-on .tasbih-sujud { margin-top: 4px; }
+.tasbih-sujud span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: .68rem;
+  font-weight: 600;
+  color: var(--dim);
+  transition: color .2s var(--ease);
+}
+.tasbih-sujud i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--garis);
+  transition: background-color .2s var(--ease), transform .2s var(--ease);
+}
+.tasbih-sujud[data-sujud="1"] span:first-child,
+.tasbih-sujud[data-sujud="2"] span { color: var(--accent); }
+.tasbih-sujud[data-sujud="1"] span:first-child i,
+.tasbih-sujud[data-sujud="2"] span i { background: var(--accent); transform: scale(1.25); }
+
+.postur {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--tepi);
+  border-radius: 999px;
+  font-size: .72rem;
+  font-weight: 600;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.postur i { width: 8px; height: 8px; border-radius: 50%; background: var(--garis); }
 .postur[data-postur="cari"] i { background: var(--ink); animation: kedip 1.2s ease-in-out infinite; }
 .postur[data-postur="pindah"] i { background: var(--dim); }
-.postur[data-postur="sujud"] i, .postur[data-postur="ruku"] i, .postur[data-postur="berdiri"] i, .postur[data-postur="duduk"] i { background: var(--accent); }
-.status { margin: 0; min-height: 2.8em; max-width: 32ch; text-align: center; font-size: .95rem; color: var(--dim); }
-.debug { margin: 0; text-align: center; font: .7rem ui-monospace, Menlo, monospace; color: var(--dim); opacity: .7; }
+.postur[data-postur="sujud"] i,
+.postur[data-postur="ruku"] i,
+.postur[data-postur="berdiri"] i,
+.postur[data-postur="duduk"] i { background: var(--accent); }
 
-/* Dock bawah */
+/* Strip 4 fase gerakan sholat dengan ikon siluet */
+.siklus {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  width: 100%;
+  max-width: 336px;
+}
+.siklus div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 7px 4px;
+  border-radius: 14px;
+  border: 1px solid var(--tepi-halus);
+  background: rgba(255, 255, 255, .025);
+  color: var(--dim);
+  font-size: .7rem;
+  font-weight: 500;
+  transition: border-color .2s var(--ease), color .2s var(--ease), background-color .2s var(--ease), transform .2s var(--ease);
+}
+.siklus svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.postur[data-postur="berdiri"] ~ .siklus [data-p="berdiri"],
+.postur[data-postur="ruku"]    ~ .siklus [data-p="ruku"],
+.postur[data-postur="sujud"]   ~ .siklus [data-p="sujud"],
+.postur[data-postur="duduk"]   ~ .siklus [data-p="duduk"] {
+  border-color: var(--accent);
+  background: color-mix(in oklab, var(--accent) 16%, var(--surface-2));
+  color: var(--accent);
+  font-weight: 700;
+  transform: translateY(-2px);
+}
+
+.status { margin: 0; min-height: 2.5em; max-width: 34ch; text-align: center; font-size: .9rem; color: var(--dim); }
+.debug { margin: 0; text-align: center; font: .72rem/1.3 ui-monospace, Menlo, monospace; color: var(--dim); font-variant-numeric: tabular-nums; }
+
+.mulaisholat {
+  width: 100%;
+  max-width: 336px;
+  min-height: 52px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid rgba(255, 255, 255, .30);
+  border-radius: 18px;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--accent) 90%, white 10%), var(--accent));
+  color: #060e0b;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: .01em;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .48), 0 8px 20px rgba(0, 0, 0, .38);
+  cursor: pointer;
+  transition: transform .14s var(--ease), opacity .18s var(--ease);
+}
+.ikon-mulai { width: 18px; height: 18px; fill: currentColor; stroke: none; flex-shrink: 0; }
+.ikon-mulai .im-stop { display: none; }
+.mulaisholat[aria-pressed="true"] .ikon-mulai .im-play { display: none; }
+.mulaisholat[aria-pressed="true"] .ikon-mulai .im-stop { display: block; fill: var(--bahaya); }
+.mulaisholat:active { transform: scale(.97); }
+.mulaisholat:disabled { opacity: .5; cursor: not-allowed; }
+.mulaisholat[aria-pressed="true"] {
+  background: var(--surface-2);
+  color: var(--ink);
+  border-color: var(--tepi);
+  box-shadow: none;
+  font-weight: 600;
+}
+
+/* Bento Ibadah Hari Ini (mengisi ruang bawah secara estetik saat kamera mati) */
+.ringkas-hari {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--tepi);
+  border-radius: 22px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .04), transparent), var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 10px 24px rgba(0, 0, 0, .32);
+  transition: transform .14s var(--ease), border-color .2s var(--ease);
+}
+.ringkas-hari:active { transform: scale(.985); }
+body.kamera-on .ringkas-hari { display: none; }
+
+.rh-atas {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.rh-judul {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: .74rem;
+  font-weight: 700;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.rh-judul svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+}
+.rh-skor {
+  font-size: .74rem;
+  font-weight: 700;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.rh-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+.rh-grid span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 2px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--tepi-halus);
+  color: var(--dim);
+}
+.rh-grid span svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: .45;
+}
+.rh-grid span.ya {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in oklab, var(--accent) 14%, var(--surface-2));
+}
+.rh-grid span.ya svg { opacity: 1; }
+.rh-grid small { font-size: .7rem; font-weight: 500; }
+
+/* Bar Kamera Terpisah: Kapsul Depan/Belakang + Kapsul Flash Tersendiri */
+.baris-kamera {
+  position: fixed;
+  z-index: 10;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(90px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hadap, .flash-btn {
+  background: linear-gradient(180deg, rgba(255, 255, 255, .11), rgba(255, 255, 255, .03)), rgba(11, 24, 19, .78);
+  border: 1px solid rgba(255, 255, 255, .20);
+  border-radius: 999px;
+  box-shadow: inset 0 1px 0 var(--glass-hi), 0 10px 24px rgba(0, 0, 0, .48);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+}
+.hadap {
+  display: flex;
+  padding: 4px;
+  gap: 2px;
+}
+.hadap button {
+  min-height: 40px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dim);
+  font: inherit;
+  font-size: .76rem;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color .18s var(--ease), color .18s var(--ease), transform .14s var(--ease);
+}
+.hadap button:active, .flash-btn:active { transform: scale(.94); }
+.hadap button svg, .flash-btn svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+}
+.hadap button[aria-pressed="true"] {
+  background: linear-gradient(180deg, rgba(255, 255, 255, .18), rgba(255, 255, 255, .07));
+  color: var(--accent);
+  font-weight: 700;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28);
+}
+.flash-btn {
+  min-height: 48px;
+  padding: 0 15px;
+  color: var(--dim);
+  font: inherit;
+  font-size: .76rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color .18s var(--ease), color .18s var(--ease), border-color .18s var(--ease), transform .14s var(--ease);
+}
+.flash-btn[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: linear-gradient(180deg, color-mix(in oklab, var(--accent) 26%, transparent), rgba(11, 24, 19, .86));
+  color: var(--accent);
+}
+.flash-btn[aria-pressed="true"] svg { fill: currentColor; }
+
+/* Liquid Glass Dockbar Bawah */
 .dock.bawah {
-  top: auto; bottom: calc(10px + env(safe-area-inset-bottom, 0px));
-  display: flex; align-items: center; padding: 7px 8px; border-radius: 30px;
+  top: auto;
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  align-items: center;
+  padding: 7px 8px;
+  border-radius: 32px;
 }
 .dk {
-  flex: 1; min-width: 0; height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-  border: 0; border-radius: 20px; background: transparent; color: var(--dim);
-  font: inherit; font-size: .62rem; font-weight: 500; cursor: pointer; transition: transform .15s, color .2s, background-color .2s;
+  flex: 1;
+  min-width: 0;
+  min-height: 54px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border: 0;
+  border-radius: 22px;
+  background: transparent;
+  color: var(--dim);
+  font: inherit;
+  font-size: .7rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: transform .14s var(--ease), color .18s var(--ease), background-color .18s var(--ease);
 }
-.dk svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.dk:hover { color: var(--ink); }
+.dk svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .dk:active { transform: scale(.92); }
-.dk[aria-pressed="true"]:not(.utama) { color: var(--ink); background: rgba(255,255,255,.12); }
+.dk[aria-pressed="true"]:not(.utama) {
+  color: var(--ink);
+  background: rgba(255, 255, 255, .11);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .20);
+}
 .dk[aria-pressed="false"] .g { display: none; }
-#btnSuara[aria-pressed="false"] { opacity: .55; }
-.dk:disabled { opacity: .5; }
-.dk.utama { flex: 0 0 68px; height: 60px; margin: 0 6px; border-radius: 22px; background: var(--accent); color: #0b0c10; font-weight: 700; font-size: .66rem; }
+#btnSuara[aria-pressed="false"] { opacity: .65; }
+.dk:disabled { opacity: .5; cursor: not-allowed; }
+.dk.utama {
+  flex: 0 0 70px;
+  height: 62px;
+  margin: 0 6px;
+  border-radius: 24px;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--accent) 88%, white 12%), var(--accent));
+  color: #060e0b;
+  font-weight: 700;
+  font-size: .72rem;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .52), 0 6px 18px rgba(0, 0, 0, .42);
+}
 .dk.utama svg .p { fill: currentColor; stroke: none; }
 .dk.utama svg .q { fill: currentColor; stroke: none; display: none; }
 .dk.utama[aria-pressed="true"] svg .p { display: none; }
 .dk.utama[aria-pressed="true"] svg .q { display: block; }
-.dk.utama[aria-pressed="true"] { background: #e5484d; color: #fff; }
-
-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-@keyframes kedip { 50% { opacity: .25; } }
-@keyframes napas { 50% { opacity: .55; } }
-@keyframes kilat { from { opacity: 1; } to { opacity: .35; } }
-@media (prefers-reduced-motion: reduce) { *, *::after { animation: none !important; transition: none !important; } }
-
-.cincin.bahaya .seg.isi { stroke: #ff5252; animation: kilat .5s ease-in-out infinite alternate; }
-.status.bahaya { padding: 10px 16px; border-radius: 14px; background: #d92d2d; color: #fff; font-weight: 700; }
-
-/* Pilih kamera: pil kecil di atas dock bawah (tanpa blur, tetap ringan) */
-.hadap {
-  position: fixed; z-index: 5; left: 50%; transform: translateX(-50%);
-  bottom: calc(94px + env(safe-area-inset-bottom, 0px)); display: flex; padding: 3px; gap: 2px;
-  background: rgba(30,32,40,.8); border: 1px solid rgba(255,255,255,.2); border-radius: 999px;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 6px 18px rgba(0,0,0,.4);
+.dk.utama[aria-pressed="true"] {
+  background: linear-gradient(180deg, #f15b60, var(--bahaya));
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .36), 0 6px 18px rgba(0, 0, 0, .42);
 }
-.hadap button { height: 32px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--dim); font: inherit; font-size: .76rem; font-weight: 500; cursor: pointer; transition: background-color .2s, color .2s; }
-.hadap button[aria-pressed="true"] { background: rgba(255,255,255,.16); color: var(--ink); font-weight: 600; }
+
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@keyframes kedip { 50% { opacity: .3; } }
+@keyframes napas { 50% { opacity: .55; } }
+@keyframes kilat { from { opacity: 1; } to { opacity: .38; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::after { animation: none !important; transition: none !important; }
+}
+
+.cincin.bahaya .seg.isi { stroke: #ff5c5c; animation: kilat .5s ease-in-out infinite alternate; }
+.status.bahaya { padding: 10px 16px; border-radius: 14px; background: #c92a2a; color: #fff; font-weight: 700; }
 
 /* Loading kamera */
-.muat { display: flex; align-items: center; justify-content: center; gap: 12px; height: 30dvh; border: 1px solid var(--tepi); border-radius: 20px; background: var(--kartu); color: var(--dim); font-size: .88rem; }
+.muat {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 27dvh;
+  padding: 16px;
+  border: 1px solid var(--tepi);
+  border-radius: 24px;
+  background: var(--surface);
+  color: var(--dim);
+  font-size: .9rem;
+}
 .muat[hidden] { display: none; }
 .spin { width: 26px; height: 26px; border: 3px solid var(--garis); border-top-color: var(--accent); border-radius: 50%; animation: putar .8s linear infinite; }
 @keyframes putar { to { transform: rotate(360deg); } }
 
-/* Menu (lembar) */
-.sheet { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.6); display: flex; align-items: flex-end; justify-content: center; }
-.sheet[hidden] { display: none; }
-.lembar { width: min(100%, 520px); max-height: 84dvh; display: flex; flex-direction: column; background: #12141a; border: 1px solid var(--tepi); border-bottom: 0; border-radius: 28px 28px 0 0; padding: 12px 14px calc(14px + env(safe-area-inset-bottom, 0px)); }
+/* Menu (<dialog> bottom sheet) */
+dialog.sheet {
+  margin: auto auto 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  width: min(100%, 520px);
+  max-width: 100%;
+  max-height: 85dvh;
+  color: var(--ink);
+}
+dialog.sheet:modal { overscroll-behavior: contain; }
+dialog.sheet::backdrop {
+  background: rgba(3, 8, 6, .74);
+  backdrop-filter: blur(5px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+dialog.sheet[open] .lembar {
+  transform: translateY(0);
+  opacity: 1;
+}
+@starting-style {
+  dialog.sheet[open] .lembar {
+    transform: translateY(20px);
+    opacity: 0;
+  }
+}
+
+.lembar {
+  width: 100%;
+  max-height: 85dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--tepi);
+  border-bottom: 0;
+  border-radius: 30px 30px 0 0;
+  padding: 10px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), 0 -14px 40px rgba(0, 0, 0, .55);
+  transition: transform .22s var(--ease), opacity .22s var(--ease);
+}
+.handle {
+  width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(244, 240, 230, .24);
+  margin: 0 auto 10px;
+}
 .tab { display: flex; gap: 4px; margin-bottom: 10px; }
-.tab button { flex: 1; height: 40px; border: 0; border-radius: 14px; background: transparent; color: var(--dim); font: inherit; font-size: .88rem; font-weight: 500; cursor: pointer; }
-.tab button[aria-pressed="true"] { background: rgba(255,255,255,.1); color: var(--accent); font-weight: 700; }
-.tab .x { flex: 0 0 40px; font-size: 1.4rem; line-height: 1; }
-.isi { overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: 6px; }
-.isi h3 { margin: 16px 0 8px; font-size: .7rem; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
+.tab button {
+  flex: 1;
+  min-height: 44px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--dim);
+  font: inherit;
+  font-size: .84rem;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.tab button svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.85;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tab button[aria-pressed="true"] {
+  background: var(--surface-2);
+  color: var(--accent);
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px var(--tepi);
+}
+.tab .x { flex: 0 0 44px; padding: 0; }
+.isi { overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: 6px; overscroll-behavior: contain; }
+.isi h3 { margin: 18px 0 8px; font-size: .72rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
 .isi h3:first-child { margin-top: 4px; }
-.kosong, .catatan { margin: 10px 0; font-size: .85rem; color: var(--dim); }
+.kosong, .catatan { margin: 10px 0; font-size: .86rem; color: var(--dim); }
 .catatan b { color: var(--ink); font-weight: 600; }
 
 .hari { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
-.hari div { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 0; border: 1px solid var(--tepi); border-radius: 14px; color: var(--dim); }
+.hari div { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 4px; border: 1px solid var(--tepi-halus); border-radius: 14px; color: var(--dim); background: var(--surface-2); }
 .hari .ya { color: var(--accent); border-color: var(--accent); }
-.hari b { font-size: 1.1rem; font-weight: 600; } .hari span { font-size: .72rem; } .hari small { font-size: .66rem; opacity: .8; }
+.ik-hari { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ik-hari.redup { opacity: .45; }
+.hari span { font-size: .72rem; } .hari small { font-size: .7rem; }
+
 .batang { display: flex; align-items: flex-end; justify-content: space-between; gap: 6px; height: 88px; }
 .batang div { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px; }
-.batang i { width: 100%; max-width: 26px; border-radius: 6px; background: var(--accent); opacity: .85; }
-.batang b { font-size: .72rem; font-weight: 600; } .batang span { font-size: .64rem; color: var(--dim); }
+.batang i { width: 100%; max-width: 26px; border-radius: 6px; background: var(--accent); opacity: .9; }
+.batang b { font-size: .72rem; font-weight: 600; } .batang span { font-size: .7rem; color: var(--dim); }
+
 .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-.stat { display: flex; flex-direction: column; gap: 2px; padding: 12px; border: 1px solid var(--tepi); border-radius: 16px; }
-.stat b { font-size: 1.25rem; font-weight: 300; font-variant-numeric: tabular-nums; } .stat span { font-size: .72rem; color: var(--dim); }
-.gerak div { display: grid; grid-template-columns: 62px 1fr 64px 34px; align-items: center; gap: 8px; padding: 5px 0; font-size: .82rem; }
+.stat { display: flex; flex-direction: column; gap: 2px; padding: 12px; border: 1px solid var(--tepi-halus); border-radius: 16px; background: var(--surface-2); }
+.stat b { font-size: 1.25rem; font-weight: 400; font-variant-numeric: tabular-nums; color: var(--ink); } .stat span { font-size: .74rem; color: var(--dim); }
+
+.gerak div { display: grid; grid-template-columns: 62px 1fr 64px 36px; align-items: center; gap: 8px; padding: 6px 0; font-size: .84rem; }
 .gerak u { height: 6px; border-radius: 3px; background: var(--garis); overflow: hidden; text-decoration: none; }
 .gerak i { display: block; height: 100%; background: var(--accent); }
 .gerak b { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; } .gerak small { color: var(--dim); text-align: right; }
-.tabel div { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; padding: 9px 2px; border-bottom: 1px solid var(--garis); font-size: .84rem; }
+
+.tabel div { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; padding: 10px 2px; border-bottom: 1px solid var(--garis); font-size: .85rem; }
 .tabel b { font-weight: 600; } .tabel small { color: var(--dim); min-width: 84px; text-align: right; font-variant-numeric: tabular-nums; }
-.bahaya-btn { width: 100%; margin-top: 16px; height: 44px; border: 1px solid var(--tepi); border-radius: 14px; background: transparent; color: #ff7a7f; font: inherit; font-size: .85rem; cursor: pointer; }
 
-.cari { width: 100%; height: 44px; padding: 0 14px; border: 1px solid var(--tepi); border-radius: 14px; background: rgba(255,255,255,.05); color: var(--ink); font: inherit; font-size: .95rem; }
+.bahaya-btn {
+  width: 100%;
+  margin-top: 16px;
+  min-height: 44px;
+  border: 1px solid rgba(229, 72, 77, .4);
+  border-radius: 14px;
+  background: transparent;
+  color: #ff8c90;
+  font: inherit;
+  font-size: .86rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cari {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--tepi);
+  border-radius: 14px;
+  background: var(--surface-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: .95rem;
+}
 .daftar { display: flex; flex-wrap: wrap; gap: 8px; }
-.daftar button { min-height: 40px; padding: 0 14px; border: 1px solid var(--tepi); border-radius: 12px; background: rgba(255,255,255,.04); color: var(--ink); font: inherit; font-size: .85rem; cursor: pointer; }
-.daftar button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: rgba(255,255,255,.08); font-weight: 600; }
+.daftar button {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--tepi-halus);
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: .85rem;
+  cursor: pointer;
+}
+.daftar button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 700;
+}
 
-/* Tombol Mulai sholat (terpisah dari tombol kamera di dock) */
-.mulaisholat { width: 100%; max-width: 320px; height: 54px; border: 1px solid var(--accent); border-radius: 18px; background: var(--accent); color: #0b0c10; font: inherit; font-size: 1rem; font-weight: 700; cursor: pointer; transition: transform .12s, background-color .2s, color .2s; }
-.mulaisholat:active { transform: scale(.98); }
-.mulaisholat:disabled { opacity: .5; }
-.mulaisholat[aria-pressed="true"] { background: transparent; color: var(--ink); border-color: var(--tepi); font-weight: 600; }
+@media (forced-colors: active) {
+  .dock, .tengah, .lembar, .hadap, .flash-btn, .zoom-pod, .postur, .stat, .hari div, .siklus div, .ringkas-hari {
+    border: 1px solid CanvasText;
+  }
+  .pilih button[aria-pressed="true"], .tab button[aria-pressed="true"], .dk.utama {
+    outline: 2px solid Highlight;
+  }
+}

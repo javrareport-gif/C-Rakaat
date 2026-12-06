@@ -82,12 +82,23 @@
   }
 
   var elWaktu = document.getElementById('waktu');
+  var elHijri = document.getElementById('hijri');
   var terakhir = null; // sholat otomatis terakhir yang sudah dipakai
+
+  function teksHijri(now) {
+    try {
+      return new Intl.DateTimeFormat('id-ID-u-ca-islamic', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(now));
+    } catch (e) {
+      return new Date(now).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+    }
+  }
 
   function cek() {
     var A = window.Rakaat;
     if (!A) return;
-    var w = sekarang(Date.now());
+    var now = Date.now();
+    var w = sekarang(now);
+    if (elHijri) elHijri.textContent = teksHijri(now);
     if (elWaktu) elWaktu.textContent = NAMA[w.id] + ' ' + jam(w.dari) + '\u2013' + jam(w.sampai) + ' \u00B7 ' + sumber;
     if (w.id === terakhir) return;
     // jangan pindah sendiri kalau hitungan sedang berjalan

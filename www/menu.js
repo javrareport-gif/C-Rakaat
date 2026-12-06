@@ -40,21 +40,45 @@
     elIsi.scrollTop = 0;
   }
 
-  function buka(t) { tab = t || tab; elSheet.hidden = false; render(); }
-  function tutup() { elSheet.hidden = true; }
+  function buka(t) {
+    tab = t || tab;
+    render();
+    if (!elSheet.open) elSheet.showModal();
+  }
+  function tutup() {
+    if (elSheet.open) elSheet.close();
+  }
 
   document.getElementById('btnMenu').addEventListener('click', function () { buka(); });
   document.getElementById('tutup').addEventListener('click', tutup);
-  elSheet.addEventListener('click', function (e) { if (e.target === elSheet) tutup(); });
+  // Fallback light-dismiss jika browser belum mendukung atribut closedby="any"
+  if (!('closedBy' in HTMLDialogElement.prototype)) {
+    var luar = false;
+    var diLuar = function (e) {
+      var r = elSheet.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    elSheet.addEventListener('pointerdown', function (e) { luar = diLuar(e); });
+    elSheet.addEventListener('pointerup', function (e) { if (luar && diLuar(e)) tutup(); });
+  }
   for (var i = 0; i < tabs.length; i++) {
     tabs[i].addEventListener('click', function () { tab = this.getAttribute('data-tab'); render(); });
   }
+
+  var btnWaktu = document.getElementById('btnWaktu');
+  var btnRingkas = document.getElementById('btnRingkasHari');
+  if (btnWaktu) btnWaktu.addEventListener('click', function () { buka('daerah'); });
+  if (btnRingkas) btnRingkas.addEventListener('click', function () { buka('hasil'); });
 
   elIsi.addEventListener('click', function (e) {
     var b = e.target.closest('button');
     if (!b) return;
     if (b.id === 'hapusRiwayat') {
-      if (b.getAttribute('data-yakin')) { window.Riwayat.hapus(); render(); } else { b.setAttribute('data-yakin', '1'); b.textContent = 'Yakin? Ketuk lagi'; }
+      if (b.getAttribute('data-yakin')) {
+        window.Riwayat.hapus();
+        if (window.Rakaat) window.Rakaat.segarkan();
+        render();
+      } else { b.setAttribute('data-yakin', '1'); b.textContent = 'Yakin? Ketuk lagi'; }
     } else if (b.hasAttribute('data-s')) {
       window.Suara.uji(b.getAttribute('data-s'));
     } else if (b.hasAttribute('data-d')) {
@@ -64,4 +88,5 @@
     }
   });
   elIsi.addEventListener('input', function (e) { if (e.target.id === 'cariDaerah') renderDaerah(e.target.value); });
+  window.Menu = { buka: buka };
 })();

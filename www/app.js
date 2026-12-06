@@ -2,11 +2,11 @@
   'use strict';
 
   var SHOLAT = [
-    { id: 'subuh',   nama: 'Subuh',   total: 2, warna: '#0b0d2b' },
-    { id: 'dzuhur',  nama: 'Dzuhur',  total: 4, warna: '#8fd0ff' },
-    { id: 'ashar',   nama: 'Ashar',   total: 4, warna: '#f7c873' },
-    { id: 'maghrib', nama: 'Maghrib', total: 3, warna: '#2a1033' },
-    { id: 'isya',    nama: 'Isya',    total: 4, warna: '#04060f' }
+    { id: 'subuh',   nama: 'Subuh',   arab: 'صلاة الفجر',  total: 2, warna: '#060e0b' },
+    { id: 'dzuhur',  nama: 'Dzuhur',  arab: 'صلاة الظهر',  total: 4, warna: '#071018' },
+    { id: 'ashar',   nama: 'Ashar',   arab: 'صلاة العصر',  total: 4, warna: '#120d06' },
+    { id: 'maghrib', nama: 'Maghrib', arab: 'صلاة المغرب', total: 3, warna: '#130910' },
+    { id: 'isya',    nama: 'Isya',    arab: 'صلاة العشاء', total: 4, warna: '#050e0d' }
   ];
   var KEY = 'hitung-rakaat:v1';
   var NS = 'http://www.w3.org/2000/svg';
@@ -19,6 +19,10 @@
   var elAngka = document.getElementById('angka');
   var elDari = document.getElementById('dari');
   var elStatus = document.getElementById('status');
+  var elArabJudul = document.getElementById('arabJudul');
+  var elSubJudul = document.getElementById('subJudul');
+  var elRhSkor = document.getElementById('rhSkor');
+  var elRhGrid = document.getElementById('rhGrid');
   var metaTema = document.querySelector('meta[name="theme-color"]');
 
   function cari(id) {
@@ -117,6 +121,20 @@
     elWrap.setAttribute('aria-label', 'Rakaat ' + state.count + ' dari ' + sh.total);
     elAngka.textContent = state.count;
     elDari.textContent = selesai ? 'selesai' : 'dari ' + sh.total + ' rakaat';
+    if (elArabJudul) elArabJudul.textContent = sh.arab;
+    if (elSubJudul) elSubJudul.textContent = 'Sholat ' + sh.nama + ' \u00B7 ' + sh.total + ' Rakaat';
+    if (elRhGrid && window.Riwayat && window.Riwayat.hariIni) {
+      var hi = window.Riwayat.hariIni();
+      if (elRhSkor) elRhSkor.textContent = hi.selesai + '/5 tertunaikan';
+      var gh = '';
+      var ikonYa = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5l4.2 4.2 8.8-9"/></svg>';
+      var ikonBelum = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7l5 5-5 5-5-5 5-5z"/></svg>';
+      for (var k = 0; k < SHOLAT.length; k++) {
+        var item = SHOLAT[k], tJam = hi.jam[item.id];
+        gh += '<span class="' + (tJam ? 'ya' : '') + '">' + (tJam ? ikonYa : ikonBelum) + '<small>' + item.nama + '</small></span>';
+      }
+      elRhGrid.innerHTML = gh;
+    }
     var bahaya = Date.now() < peringatanSampai;
     elWrap.classList.toggle('bahaya', bahaya);
     elStatus.classList.toggle('bahaya', bahaya);
@@ -150,6 +168,9 @@
     var sh = cari(state.sholat);
     if (state.count >= sh.total) return;
     state.count += 1;
+    elAngka.classList.remove('lompat');
+    void elAngka.offsetWidth;
+    elAngka.classList.add('lompat');
     getar(state.count === sh.total ? [40, 60, 40] : 30);
     if (window.Suara) window.Suara.rakaat(state.count, sh.total);
     if (window.Riwayat) window.Riwayat.rakaat(state.count, sh.total, state.sholat);

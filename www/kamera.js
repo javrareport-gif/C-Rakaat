@@ -27,6 +27,7 @@
   var elDebug = document.getElementById('debugKamera');
   var elPostur = document.getElementById('postur');
   var elTeksPostur = document.getElementById('teksPostur');
+  var elTasbihSujud = document.getElementById('tasbihSujud');
   var elDepan = document.getElementById('hadapDepan');
   var elBelakang = document.getElementById('hadapBelakang');
   var ctx = elOverlay.getContext('2d');
@@ -50,11 +51,18 @@
     melebihi: function () { window.Rakaat.melebihi(); }
   });
   var elMulaiS = document.getElementById('btnMulaiSholat');
+  var elLblMulai = document.getElementById('lblMulaiSholat');
   var hitungAktif = false; // true setelah tombol Mulai sholat ditekan
   var terakhirValid = 0;
-  var elLebar = document.getElementById('hadapLebar');
-  var lensaId = null, zoomLebar = false, pesan = '', pesanSampai = 0;
-  try { lensaId = localStorage.getItem('hitung-rakaat:lensa') || null; } catch (e) { /* abaikan */ }
+  var elZoomPod = document.getElementById('zoomPod');
+  var elZoomBar = document.getElementById('zoomBar');
+  var elFlash = document.getElementById('btnFlash');
+  var lensaId = null, zoomNilai = 1, flashAktif = false, pesan = '', pesanSampai = 0;
+  try {
+    lensaId = localStorage.getItem('hitung-rakaat:lensa') || null;
+    var zSimpan = parseFloat(localStorage.getItem('hitung-rakaat:zoom'));
+    if (zSimpan > 0) zoomNilai = zSimpan;
+  } catch (e) { /* abaikan */ }
 
   function info(t) { elInfo.textContent = t; }
   function debug(t) { elDebug.textContent = t; }
@@ -64,11 +72,15 @@
     elTeksPostur.textContent = teks;
   }
 
+  function perbaruiSujudUI() {
+    if (elTasbihSujud) elTasbihSujud.setAttribute('data-sujud', String(HIT.sujud()));
+  }
+
   function tampilan(on) {
     elBtn.setAttribute('aria-pressed', String(on));
     document.getElementById('lblKamera').textContent = on ? 'Tutup' : 'Kamera';
     document.body.classList.toggle('kamera-on', on);
-    if (!on) { postur('', 'Kamera mati'); hentiSholat(); }
+    if (!on) { postur('', 'Kamera mati'); hentiSholat(); perbaruiSujudUI(); }
     if (window.Rakaat) window.Rakaat.segarkan();
   }
 
@@ -114,52 +126,147 @@
     }
   }
 
-  // Zoom keluar (0,5x) kalau kamera menyediakannya lewat zoom < 1
-  async function terapkanZoom() {
-    try {
-      var tr = stream.getVideoTracks()[0];
-      var cap = tr.getCapabilities ? tr.getCapabilities() : null;
-      if (cap && cap.zoom && cap.zoom.min < 1) {
-        await tr.applyConstraints({ advanced: [{ zoom: zoomLebar ? cap.zoom.min : 1 }] });
+  function formatZoom(z) {
+    var r = Math.round(z * 10) / 10;
+    return (Number.isInteger(r) ? String(r) : String(r).replace('.', ',')) + '×';
+  }
+
+  // Hitung daftar preset zoom adaptif sesuai rentang kemampuan kamera HP (mis. 0,6x..5x)
+  function hitungPresetZoom(minZ, maxZ) {
+    var daftar = [];
+    function tambahUnik(v) {
+      var r = Math.round(v * 10) / 10;
+      if (r < minZ - 0.01 || r > maxZ + 0.01) return;
+      for (var i = 0; i < daftar.length; i++) {
+        if (Math.abs(daftar[i] - r) < 0.08) return;
       }
+      daftar.push(r);
+    }
+    if (minZ < 0.95) tambahUnik(minZ);
+    tambahUnik(1);
+    if (maxZ >= 2) tambahUnik(2);
+    if (maxZ >= 3) tambahUnik(3);
+    if (maxZ >= 4.5) tambahUnik(Math.min(5, maxZ));
+    if (maxZ > 5.5) tambahUnik(maxZ);
+    if (!daftar.length) daftar.push(Math.round(minZ * 10) / 10);
+    return daftar.sort(function (a, b) { return a - b; });
+  }
+
+  async function terapkanZoom(z) {
+    try {
+      if (!stream) return;
+      var tr = stream.getVideoTracks()[0];
+      var cap = tr && tr.getCapabilities ? tr.getCapabilities() : null;
+      if (!cap || !cap.zoom) return;
+      var target = Math.max(cap.zoom.min, Math.min(cap.zoom.max, z));
+      await tr.applyConstraints({ advanced: [{ zoom: target }] });
+      zoomNilai = Math.round(target * 10) / 10;
+      try { localStorage.setItem('hitung-rakaat:zoom', String(zoomNilai)); } catch (e) { /* abaikan */ }
     } catch (e) { /* abaikan */ }
+    perbaruiZoomBar();
   }
 
-  function tampilLebar() {
-    if (elLebar) elLebar.setAttribute('aria-pressed', String(zoomLebar || (!!lensaId && CFG.hadap === 'environment')));
+  function perbaruiZoomBar() {
+    if (!elZoomBar) return;
+    var btns = elZoomBar.querySelectorAll('button[data-z]');
+    for (var i = 0; i < btns.length; i++) {
+      var v = parseFloat(btns[i].getAttribute('data-z'));
+      btns[i].setAttribute('aria-pressed', String(Math.abs(v - zoomNilai) < 0.08));
+    }
   }
 
-  // Tombol Lebar 0,5x: zoom keluar kalau bisa, kalau tidak ganti ke lensa belakang berikutnya
-  async function lebar() {
-    if (sibuk) return;
-    if (!aktif) { pesanKu('Buka kamera dulu, lalu pilih Lebar.'); return; }
-    if (hitungAktif) { pesanKu('Ganti lensa sebelum Mulai sholat.'); return; }
+  async function bangunZoomBar() {
+    if (!elZoomBar || !stream) return;
+    elZoomBar.innerHTML = '';
     var tr = stream.getVideoTracks()[0];
     var cap = tr && tr.getCapabilities ? tr.getCapabilities() : null;
-    if (cap && cap.zoom && cap.zoom.min < 1) {
-      zoomLebar = !zoomLebar;
-      await terapkanZoom();
-      tampilLebar();
-      pesanKu(zoomLebar ? 'Zoom ' + cap.zoom.min + 'x aktif.' : 'Zoom normal.');
-      return;
+    var adaZoom = !!(cap && cap.zoom && cap.zoom.max > cap.zoom.min);
+    var adaTombol = false;
+
+    if (adaZoom) {
+      var presets = hitungPresetZoom(cap.zoom.min, cap.zoom.max);
+      zoomNilai = Math.max(cap.zoom.min, Math.min(cap.zoom.max, zoomNilai));
+      if (presets.length > 1 || presets[0] < 0.95) {
+        presets.forEach(function (v) {
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.setAttribute('data-z', String(v));
+          b.textContent = formatZoom(v);
+          b.addEventListener('click', function () { terapkanZoom(v); });
+          elZoomBar.appendChild(b);
+          adaTombol = true;
+        });
+      }
+      await terapkanZoom(zoomNilai);
     }
-    if (CFG.hadap !== 'environment') { pesanKu('Lensa lebar ada di kamera belakang. Pilih Belakang dulu.'); return; }
-    var dev = [];
-    try {
-      dev = (await navigator.mediaDevices.enumerateDevices()).filter(function (d) {
-        return d.kind === 'videoinput' && /back|rear|belakang|environment/i.test(d.label);
-      });
-    } catch (e) { /* abaikan */ }
-    if (dev.length < 2) { pesanKu('HP ini hanya memberi satu lensa belakang ke aplikasi.'); return; }
+
+    // Cek juga apakah ada >1 lensa belakang (banyak HP Android menaruh lensa 0,5x/0,6x di deviceId terpisah)
+    if (CFG.hadap === 'environment' && (!adaZoom || cap.zoom.min >= 0.95)) {
+      var dev = [];
+      try {
+        dev = (await navigator.mediaDevices.enumerateDevices()).filter(function (d) {
+          return d.kind === 'videoinput' && /back|rear|belakang|environment/i.test(d.label);
+        });
+      } catch (e) { /* abaikan */ }
+      if (dev.length >= 2) {
+        var bLensa = document.createElement('button');
+        bLensa.type = 'button';
+        bLensa.className = 'lensa-pil';
+        bLensa.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.2"/></svg><span>' + (lensaId ? 'Lensa lain' : '0,5–0,6×') + '</span>';
+        bLensa.setAttribute('aria-pressed', String(!!lensaId));
+        bLensa.addEventListener('click', function () { gantiLensa(dev); });
+        elZoomBar.appendChild(bLensa);
+        adaTombol = true;
+      }
+    }
+    elZoomBar.hidden = !adaTombol;
+    if (elZoomPod) elZoomPod.hidden = !adaTombol;
+  }
+
+  async function gantiLensa(dev) {
+    if (sibuk || !aktif) return;
+    if (hitungAktif) { pesanKu('Ganti lensa sebelum Mulai sholat.'); return; }
     var i = -1;
     dev.forEach(function (d, n) { if (d.deviceId === lensaId) i = n; });
     var berikut = i + 1;
-    lensaId = berikut < dev.length ? dev[berikut].deviceId : null; // setelah lensa terakhir kembali ke bawaan
+    lensaId = berikut < dev.length ? dev[berikut].deviceId : null;
     try { if (lensaId) localStorage.setItem('hitung-rakaat:lensa', lensaId); else localStorage.removeItem('hitung-rakaat:lensa'); } catch (e) { /* abaikan */ }
     berhenti();
     await alihkan();
-    tampilLebar();
     pesanKu(lensaId ? 'Lensa ' + (berikut + 1) + ' dari ' + dev.length + ': ' + dev[berikut].label : 'Lensa bawaan.');
+  }
+
+  function tampilFlash() {
+    if (elFlash) elFlash.setAttribute('aria-pressed', String(flashAktif));
+    document.body.classList.toggle('flash-layar', flashAktif && aktif && CFG.hadap === 'user');
+  }
+
+  async function terapkanFlash() {
+    if (!aktif || !stream) { tampilFlash(); return; }
+    var tr = stream.getVideoTracks()[0];
+    var cap = tr && tr.getCapabilities ? tr.getCapabilities() : null;
+    if (cap && cap.torch) {
+      try {
+        await tr.applyConstraints({ advanced: [{ torch: flashAktif }] });
+        document.body.classList.remove('flash-layar');
+        tampilFlash();
+        return;
+      } catch (e) { /* lanjut ke fallback */ }
+    }
+    if (CFG.hadap === 'user') {
+      tampilFlash();
+      if (flashAktif) pesanKu('Cahaya layar aktif (kamera depan tidak punya LED).');
+    } else if (flashAktif) {
+      flashAktif = false;
+      tampilFlash();
+      pesanKu('HP ini tidak mendukung kontrol flash LED dari aplikasi.');
+    }
+  }
+
+  async function alihkanFlash() {
+    if (!aktif) { pesanKu('Buka kamera dulu untuk menyalakan flash.'); return; }
+    flashAktif = !flashAktif;
+    await terapkanFlash();
   }
 
   async function mulai() {
@@ -195,14 +302,14 @@
     elVideo.srcObject = stream;
     try { await elVideo.play(); } catch (e) { /* abaikan */ }
     elLayar.classList.toggle('cermin', CFG.hadap === 'user');
-    await terapkanZoom();
-    tampilLebar();
+    await bangunZoomBar();
 
     POSE.reset();
     HIT.reset();
     terakhirValid = 0;
     lastVideoTime = -1;
     aktif = true;
+    if (flashAktif) await terapkanFlash();
 
     tampilkanBox(true);
     tampilan(true);
@@ -213,12 +320,19 @@
 
   function berhenti() {
     aktif = false;
+    flashAktif = false;
+    tampilFlash();
     cancelAnimationFrame(rafId);
     clearTimeout(timerMati);
     if (stream) {
-      stream.getTracks().forEach(function (t) { t.stop(); });
+      stream.getTracks().forEach(function (t) {
+        try { t.applyConstraints({ advanced: [{ torch: false }] }); } catch (e) { /* abaikan */ }
+        t.stop();
+      });
       stream = null;
     }
+    if (elZoomBar) { elZoomBar.hidden = true; elZoomBar.innerHTML = ''; }
+    if (elZoomPod) elZoomPod.hidden = true;
     elVideo.srcObject = null;
     ctx.clearRect(0, 0, elOverlay.width, elOverlay.height);
     elBox.hidden = true;
@@ -332,6 +446,7 @@
           '  turun ' + mt.hipDrop.toFixed(1) + '  kep ' + mt.headRelHip.toFixed(1) +
           '  sujud ' + HIT.sujud() + '/2' + (mt.terkalibrasi ? '  OK' : '  kalib'));
     if (res.berubah && res.stabil) saatStabil(res.stabil, now);
+    perbaruiSujudUI();
     return true;
   }
 
@@ -349,7 +464,8 @@
 
   function perbaruiMulaiS() {
     if (elMulaiS) {
-      elMulaiS.textContent = hitungAktif ? 'Berhenti hitung' : 'Mulai sholat';
+      if (elLblMulai) elLblMulai.textContent = hitungAktif ? 'Berhenti hitung' : 'Mulai sholat';
+      else elMulaiS.textContent = hitungAktif ? 'Berhenti hitung' : 'Mulai sholat';
       elMulaiS.setAttribute('aria-pressed', String(hitungAktif));
     }
     document.body.classList.toggle('sholat-jalan', hitungAktif);
@@ -382,7 +498,7 @@
     perbaruiMulaiS();
   }
 
-  function resetSiklus() { HIT.reset(); }
+  function resetSiklus() { HIT.reset(); perbaruiSujudUI(); }
 
   function tampilHadap() {
     elDepan.setAttribute('aria-pressed', String(CFG.hadap === 'user'));
@@ -402,8 +518,9 @@
 
   elDepan.addEventListener('click', function () { pilihHadap('user'); });
   elBelakang.addEventListener('click', function () { pilihHadap('environment'); });
-  if (elLebar) elLebar.addEventListener('click', lebar);
+  if (elFlash) elFlash.addEventListener('click', alihkanFlash);
   tampilHadap();
+  tampilFlash();
 
   elBtn.addEventListener('click', alihkan);
   elMulaiS.addEventListener('click', mulaiSholat);
