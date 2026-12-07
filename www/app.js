@@ -143,8 +143,8 @@
       var hi = window.Riwayat.hariIni();
       if (elRhSkor) elRhSkor.textContent = hi.selesai + '/5 tertunaikan';
       var gh = '';
-      var ikonYa = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5l4.2 4.2 8.8-9"/></svg>';
-      var ikonBelum = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7l5 5-5 5-5-5 5-5z"/></svg>';
+      var ikonYa = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.8"/><path d="M8.3 12.3l2.4 2.4 5-5.2"/></svg>';
+      var ikonBelum = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5" stroke-dasharray="2.5 3.5"/></svg>';
       for (var k = 0; k < SHOLAT.length; k++) {
         var item = SHOLAT[k], tJam = hi.jam[item.id];
         gh += '<span class="' + (tJam ? 'ya' : '') + '">' + (tJam ? ikonYa : ikonBelum) + '<small>' + item.nama + '</small></span>';

@@ -113,18 +113,26 @@ body.kamera-on { --cincin: min(40vw, 18dvh, 160px); }
 .logo {
   display: inline-flex;
   align-items: center;
-  gap: .42em;
+  gap: 9px;
   color: var(--merek-teks);
   font-family: var(--merek-font);
-  font-weight: 700;
-  font-size: 20px;
-  letter-spacing: -.025em;
+  font-weight: 800;
+  font-size: 19px;
+  letter-spacing: -.03em;
   line-height: 1;
   white-space: nowrap;
 }
-.logo__simbol { flex: none; width: 1.35em; height: 1.35em; display: block; }
-.logo__kait-1 { fill: currentColor; }
-.logo__kait-2 { fill: var(--merek-jingga); }
+.logo__lencana {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--merek-permukaan);
+  border: 1px solid var(--merek-garis);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.logo__simbol { width: 26px; height: 26px; display: block; color: var(--merek-teks); }
 
 .sp-nav-kanan {
   display: flex;
@@ -184,17 +192,18 @@ html[data-theme="dark"] .sp-switch::after { transform: translateX(20px); }
 }
 .sp-icon-btn:hover { background: var(--merek-permukaan-2); }
 .sp-icon-btn svg {
-  width: 19px;
-  height: 19px;
+  width: 18px;
+  height: 18px;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.85;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-#btnMenu svg { fill: currentColor; stroke: none; }
+#btnSuara .m { display: none; }
 #btnSuara[aria-pressed="false"] { color: var(--merek-teks-redup); }
 #btnSuara[aria-pressed="false"] .g { display: none; }
+#btnSuara[aria-pressed="false"] .m { display: block; stroke: var(--merek-bahaya); }
 
 /* ============ TATA LETAK UTAMA ============ */
 .app {
@@ -240,6 +249,16 @@ html[data-theme="dark"] .sp-switch::after { transform: translateX(20px); }
   border-radius: 50%;
   background: var(--merek-teks-redup);
   flex: none;
+}
+.sp-status-chevron {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  margin-left: 1px;
 }
 
 /* Pilihan 5 waktu sholat (datar, bersih, tanpa blur kaca) */
@@ -333,9 +352,19 @@ html[data-theme="dark"] .pilih button[aria-pressed="true"] {
 }
 .zoom-pod[hidden] { display: none; }
 .zoom-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-size: 12.5px;
   font-weight: 700;
   color: var(--merek-teks-redup);
+}
+.zoom-label svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: var(--merek-jingga);
+  stroke-width: 1.9;
 }
 .zoom-bar {
   display: flex;
@@ -561,23 +590,19 @@ body.flash-layar::after {
   transition: background-color .15s ease, color .15s ease;
 }
 .siklus-ikon {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
   background: var(--merek-permukaan-2);
   color: var(--merek-teks);
   display: grid;
   place-items: center;
   transition: background-color .15s ease, color .15s ease;
 }
-.siklus svg {
-  width: 18px;
-  height: 18px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.75;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+.siklus .ikon-siluet {
+  width: 22px;
+  height: 22px;
+  display: block;
 }
 .postur[data-postur="berdiri"] ~ .siklus [data-p="berdiri"],
 .postur[data-postur="ruku"]    ~ .siklus [data-p="ruku"],
@@ -613,78 +638,50 @@ body.flash-layar::after {
   font-weight: 700;
 }
 
-/* Baris Kamera Depan/Belakang + Flash (terpisah dari rasio zoom) */
+/* Tiga Tombol Kamera & Flash Terpisah Masing-Masing: [Depan] [Belakang] [Flash] */
 .baris-kamera {
   width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
-.hadap {
-  flex: 1;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 3px;
-  padding: 3px;
+.pil-kamera {
+  min-height: 44px;
+  padding: 0 10px;
   border-radius: var(--merek-r-pil);
+  border: 1.5px solid var(--merek-garis);
   background: var(--merek-permukaan-2);
-  border: 1px solid var(--merek-garis);
-}
-.hadap button {
-  min-height: 38px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: var(--merek-r-pil);
-  background: transparent;
   color: var(--merek-teks-redup);
-  font: 600 13.5px/1 var(--merek-font);
+  font: 700 13px/1 var(--merek-font);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   cursor: pointer;
-  transition: background-color .15s ease, color .15s ease;
+  white-space: nowrap;
+  transition: border-color .15s ease, background-color .15s ease, color .15s ease, transform .12s ease;
 }
-.hadap button svg, .flash-btn svg {
-  width: 15px;
-  height: 15px;
+.pil-kamera:hover { border-color: var(--merek-teks); color: var(--merek-teks); }
+.pil-kamera:active { transform: scale(.97); }
+.pil-kamera svg {
+  width: 16px;
+  height: 16px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.8;
+  stroke-width: 1.85;
   stroke-linecap: round;
   stroke-linejoin: round;
   flex: none;
 }
-.hadap button[aria-pressed="true"] {
-  background: var(--merek-permukaan);
-  color: var(--merek-teks);
-  font-weight: 700;
-}
-html[data-theme="dark"] .hadap button[aria-pressed="true"] {
-  background: var(--merek-teks);
-  color: var(--merek-latar);
-}
-
-.flash-btn {
-  min-height: 46px;
-  padding: 0 16px;
-  border-radius: var(--merek-r-pil);
-  border: 1.5px solid var(--merek-garis);
-  background: transparent;
-  color: var(--merek-teks);
-  font: 700 13.5px/1 var(--merek-font);
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
-  transition: border-color .15s ease, background-color .15s ease, color .15s ease;
-}
-.flash-btn:hover { border-color: var(--merek-teks); }
-.flash-btn[aria-pressed="true"] {
+.pil-kamera[aria-pressed="true"] {
   background: var(--merek-teks);
   border-color: var(--merek-teks);
   color: var(--merek-latar);
+}
+.flash-btn[aria-pressed="true"] {
+  background: var(--merek-jingga);
+  border-color: var(--merek-jingga);
+  color: var(--merek-tinta);
 }
 .flash-btn[aria-pressed="true"] svg { fill: currentColor; }
 
@@ -739,11 +736,14 @@ html[data-theme="dark"] .hadap button[aria-pressed="true"] {
 }
 .tombol--aksen:hover { background: var(--merek-jingga-tekan); }
 
-/* Saat sholat berjalan, tombol utama berganti ke tinta solid */
+.ikon-mulai { width: 17px; height: 17px; flex: none; }
+.ikon-mulai .im-stop { display: none; }
 .mulaisholat[aria-pressed="true"] {
   background: var(--merek-teks);
   color: var(--merek-latar);
 }
+.mulaisholat[aria-pressed="true"] .ikon-mulai .im-play { display: none; }
+.mulaisholat[aria-pressed="true"] .ikon-mulai .im-stop { display: block; fill: var(--merek-jingga); }
 
 .tombol--garis {
   min-height: 44px;
@@ -796,10 +796,22 @@ body.kamera-on .ringkas-hari { display: none; }
   margin-bottom: 12px;
 }
 .rh-judul {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 16px;
   font-weight: 700;
   letter-spacing: -.02em;
   color: var(--merek-teks);
+}
+.rh-judul svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: var(--merek-jingga);
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .rh-skor {
   font-size: 13.5px;
@@ -900,8 +912,21 @@ dialog.sheet[open] .lembar { transform: translateY(0); opacity: 1; }
   border-radius: var(--merek-r-pil);
   background: var(--merek-permukaan-2);
   color: var(--merek-teks-redup);
-  font: 600 14px/1 var(--merek-font);
+  font: 600 13.5px/1 var(--merek-font);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   cursor: pointer;
+}
+.tab button svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.85;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .tab button[aria-pressed="true"] {
   background: var(--merek-teks);
@@ -1016,7 +1041,8 @@ dialog.sheet[open] .lembar { transform: translateY(0); opacity: 1; }
   *, *::after { animation: none !important; transition: none !important; }
 }
 @media (forced-colors: active) {
-  .sp-nav, .tengah, .kamera, .lembar, .ringkas-hari, .pilih, .hadap {
+  .sp-nav, .tengah, .kamera, .lembar, .ringkas-hari, .pilih, .pil-kamera {
     border: 1px solid CanvasText;
   }
+}
 }

@@ -77,8 +77,8 @@
     var hariIni = {};
     L.forEach(function (x) { if (hariKey(x.t) === hariKey(now)) hariIni[x.s] = x; });
     out += '<h3>Hari ini</h3><div class="hari">';
-    var svgYa = '<svg class="ik-hari" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5l4.2 4.2 8.8-9"/></svg>';
-    var svgBelum = '<svg class="ik-hari redup" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7l5 5-5 5-5-5 5-5z"/></svg>';
+    var svgYa = '<svg class="ik-hari" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.8"/><path d="M8.3 12.3l2.4 2.4 5-5.2"/></svg>';
+    var svgBelum = '<svg class="ik-hari redup" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5" stroke-dasharray="2.5 3.5"/></svg>';
     URUT.forEach(function (id) {
       var x = hariIni[id];
       out += '<div class="' + (x ? 'ya' : '') + '">' + (x ? svgYa : svgBelum) + '<span>' + NAMA[id] + '</span><small>' + (x ? jam(x.t) : '-') + '</small></div>';
