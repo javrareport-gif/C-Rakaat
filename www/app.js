@@ -23,7 +23,24 @@
   var elSubJudul = document.getElementById('subJudul');
   var elRhSkor = document.getElementById('rhSkor');
   var elRhGrid = document.getElementById('rhGrid');
+  var btnTema = document.getElementById('btnTema');
+  var lblTema = document.getElementById('lblTema');
   var metaTema = document.querySelector('meta[name="theme-color"]');
+
+  function sinkronTema() {
+    var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    if (lblTema) lblTema.textContent = dark ? 'Light' : 'Dark';
+    if (metaTema) metaTema.setAttribute('content', dark ? '#0E0E0E' : '#F4F4F2');
+  }
+  if (btnTema) {
+    btnTema.addEventListener('click', function () {
+      var next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      try { localStorage.setItem('hitung-rakaat:tema', next); } catch (e) { /* abaikan */ }
+      sinkronTema();
+    });
+  }
+  sinkronTema();
 
   function cari(id) {
     for (var i = 0; i < SHOLAT.length; i++) {
@@ -101,7 +118,6 @@
     var selesai = state.count === sh.total;
 
     document.body.setAttribute('data-sholat', sh.id);
-    if (metaTema) metaTema.setAttribute('content', sh.warna);
 
     var tombol = elPilih.querySelectorAll('button');
     for (var i = 0; i < tombol.length; i++) {
@@ -122,7 +138,7 @@
     elAngka.textContent = state.count;
     elDari.textContent = selesai ? 'selesai' : 'dari ' + sh.total + ' rakaat';
     if (elArabJudul) elArabJudul.textContent = sh.arab;
-    if (elSubJudul) elSubJudul.textContent = 'Sholat ' + sh.nama + ' \u00B7 ' + sh.total + ' Rakaat';
+    if (elSubJudul) elSubJudul.textContent = 'Sholat ' + sh.nama + ' \u00B7 ' + sh.total + ' rakaat';
     if (elRhGrid && window.Riwayat && window.Riwayat.hariIni) {
       var hi = window.Riwayat.hariIni();
       if (elRhSkor) elRhSkor.textContent = hi.selesai + '/5 tertunaikan';

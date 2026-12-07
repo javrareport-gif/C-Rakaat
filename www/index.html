@@ -1,32 +1,69 @@
 <!doctype html>
-<html lang="id">
+<html lang="id" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#060e0b">
-  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#F4F4F2">
   <title>Hitung Rakaat</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('hitung-rakaat:tema');
+        var dark = t === 'dark';
+        document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+      } catch (e) {}
+    })();
+  </script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body data-sholat="subuh">
-  <div class="bg-girih" aria-hidden="true"></div>
+  <!-- ============ NAVBAR (Gaya SairiPedia) ============ -->
+  <header class="sp-nav">
+    <div class="sp-nav-inner">
+      <div class="logo">
+        <svg class="logo__simbol" viewBox="14 14 228 228" aria-hidden="true">
+          <path class="logo__kait-1" d="M224 14H70A56 56 0 0 0 14 70V122A56 56 0 0 0 70 178H160A18 18 0 0 0 160 142H70A20 20 0 0 1 50 122V70A20 20 0 0 1 70 50H224A18 18 0 0 0 224 14Z"/>
+          <path class="logo__kait-2" d="M32 242H186A56 56 0 0 0 242 186V134A56 56 0 0 0 186 78H96A18 18 0 0 0 96 114H186A20 20 0 0 1 206 134V186A20 20 0 0 1 186 206H32A18 18 0 0 0 32 242Z"/>
+        </svg>
+        <span class="logo__nama">HitungRakaat</span>
+      </div>
 
-  <main class="app">
-    <header class="dock atas">
-      <div class="baris-meta">
-        <span class="hijri-wrap">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 3.5a8.5 8.5 0 100 17 7.2 7.2 0 010-17z"/></svg>
-          <span class="hijri" id="hijri"></span>
-        </span>
-        <button type="button" class="waktu-btn" id="btnWaktu" aria-label="Ubah daerah jadwal sholat">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.2-6-10a6 6 0 1112 0c0 4.8-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/></svg>
-          <span id="waktu">Memuat jadwal...</span>
+      <div class="sp-nav-kanan">
+        <button type="button" class="sp-theme" id="btnTema" aria-label="Ganti tema terang atau gelap">
+          <span class="sp-switch"></span>
+          <span class="sp-theme-lbl" id="lblTema">Dark</span>
+        </button>
+        <button id="btnSuara" class="sp-icon-btn" type="button" aria-pressed="true" aria-label="Suara">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9.5v5h3.8L13 18.5v-13L8.3 9.5H4.5z"/><path class="g" d="M16.2 8.8a4.8 4.8 0 010 6.4M18.8 6.5a8.2 8.2 0 010 11"/></svg>
+        </button>
+        <button id="btnMenu" class="sp-icon-btn" type="button" aria-label="Buka menu">
+          <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
+            <circle cx="5" cy="12" r="1.9"/>
+            <circle cx="12" cy="12" r="1.9"/>
+            <circle cx="19" cy="12" r="1.9"/>
+          </svg>
         </button>
       </div>
-      <nav class="pilih" id="pilih" aria-label="Pilih sholat"></nav>
-    </header>
-    <h1 class="sr">Hitung rakaat sholat</h1>
+    </div>
+  </header>
 
+  <main class="app">
+    <h1 class="sr">Penghitung rakaat sholat otomatis</h1>
+
+    <!-- Pill Status Jadwal & Hijriah (Gaya .lp-status SairiPedia) -->
+    <div class="sp-baris-status">
+      <button type="button" class="sp-status" id="btnWaktu" aria-label="Ubah lokasi jadwal sholat">
+        <span class="sp-status-titik"></span>
+        <b id="waktu">Memuat jadwal...</b>
+        <span class="sp-status-pisah"></span>
+        <span id="hijri"></span>
+      </button>
+    </div>
+
+    <!-- Pilihan Waktu Sholat -->
+    <nav class="pilih" id="pilih" aria-label="Pilih waktu sholat"></nav>
+
+    <!-- Panel Kamera (Tampil bersih tanpa efek kaca mengambang) -->
     <section class="kamera" id="kamera" hidden>
       <div class="muat" id="muat" hidden><i class="spin"></i><span>Menyiapkan kamera dan model pose...</span></div>
       <div class="layar" id="layar" hidden>
@@ -35,46 +72,25 @@
         <canvas id="overlay"></canvas>
         <b class="s1"></b><b class="s2"></b><b class="s3"></b><b class="s4"></b>
       </div>
-      <!-- Kapsul khusus pengatur rasio zoom optik (terpisah dari pilih kamera Depan/Belakang) -->
+      <!-- Pengatur rasio zoom optik terpisah dari tombol arah kamera -->
       <div class="zoom-pod" id="zoomPod" hidden>
-        <span class="zoom-ikon" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><circle cx="11" cy="11" r="3"/><path d="M20 20l-3.5-3.5"/></svg>
-        </span>
+        <span class="zoom-label">Rasio</span>
         <div class="zoom-bar" id="zoomBar" role="group" aria-label="Rasio zoom kamera"></div>
       </div>
       <p class="info" id="infoKamera" aria-live="polite"></p>
     </section>
 
+    <!-- Kartu Utama Penghitung Rakaat -->
     <section class="tengah">
-      <div class="mihrab-arch" aria-hidden="true">
-        <svg viewBox="0 0 320 52" fill="none">
-          <path d="M6 50C54 50 108 10 160 3C212 10 266 50 314 50" stroke="currentColor" stroke-opacity=".38" stroke-width="1.2"/>
-          <path d="M34 50C76 50 120 18 160 11C200 18 244 50 286 50" stroke="currentColor" stroke-opacity=".16" stroke-width="1"/>
-          <circle cx="96" cy="28" r="1.5" fill="currentColor" fill-opacity=".42"/>
-          <circle cx="224" cy="28" r="1.5" fill="currentColor" fill-opacity=".42"/>
-          <g class="qandil">
-            <line x1="160" y1="3" x2="160" y2="18" stroke="currentColor" stroke-opacity=".55" stroke-width="1"/>
-            <path d="M155 22c0-3 2.2-5 5-5s5 2 5 5l-1.5 8h-7l-1.5-8z" fill="currentColor" fill-opacity=".22" stroke="currentColor" stroke-opacity=".75" stroke-width="1.1"/>
-            <path d="M158 30l2 4 2-4" stroke="currentColor" stroke-opacity=".65" stroke-width="1"/>
-          </g>
-        </svg>
-      </div>
-
-      <div class="medali-sholat" id="medaliSholat">
-        <span class="arab-judul" id="arabJudul" lang="ar">صلاة الفجر</span>
-        <span class="sub-judul" id="subJudul">Sholat Subuh · 2 Rakaat</span>
+      <div class="tengah-kepala">
+        <div class="medali-sholat" id="medaliSholat">
+          <span class="sub-judul" id="subJudul">Sholat Subuh · 2 rakaat</span>
+          <span class="arab-judul" id="arabJudul" lang="ar">صلاة الفجر</span>
+        </div>
+        <div class="postur" id="postur" data-postur=""><i></i><span id="teksPostur">Kamera mati</span></div>
       </div>
 
       <div class="cincin" id="cincinWrap" role="img" aria-label="Rakaat 0">
-        <svg class="astrolabe" viewBox="0 0 200 200" aria-hidden="true">
-          <circle cx="100" cy="100" r="97" fill="none" stroke="currentColor" stroke-width=".75" stroke-dasharray="2 6"/>
-          <circle cx="100" cy="100" r="92" fill="none" stroke="currentColor" stroke-width=".45" stroke-opacity=".5"/>
-        </svg>
-        <svg class="khatam" viewBox="0 0 200 200" aria-hidden="true">
-          <rect x="42" y="42" width="116" height="116" rx="6" fill="none" stroke="currentColor" stroke-width="1"/>
-          <rect x="42" y="42" width="116" height="116" rx="6" transform="rotate(45 100 100)" fill="none" stroke="currentColor" stroke-width="1"/>
-          <circle cx="100" cy="100" r="61" fill="none" stroke="currentColor" stroke-width=".75" stroke-dasharray="2 4"/>
-        </svg>
         <svg viewBox="0 0 200 200" id="cincin" aria-hidden="true"></svg>
         <div class="pusat">
           <span class="angka" id="angka">0</span>
@@ -86,113 +102,90 @@
         </div>
       </div>
 
-      <div class="postur" id="postur" data-postur=""><i></i><span id="teksPostur">Kamera mati</span></div>
-
+      <!-- Kisi 4 gerakan bergaris tipis (gaya .lp-modul SairiPedia) -->
       <div class="siklus" aria-hidden="true">
         <div data-p="berdiri">
-          <svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.2"/><path d="M12 8v8m0 0l-2 5m2-5l2 5M9 11l3-2 3 2"/></svg>
+          <span class="siklus-ikon"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.2"/><path d="M12 8v8m0 0l-2 5m2-5l2 5M9 11l3-2 3 2"/></svg></span>
           <span>Berdiri</span>
         </div>
         <div data-p="ruku">
-          <svg viewBox="0 0 24 24"><circle cx="17" cy="9" r="2.2"/><path d="M9 11h6l-1 4M9 11l-1 9m3-9l1 9"/></svg>
+          <span class="siklus-ikon"><svg viewBox="0 0 24 24"><circle cx="17" cy="9" r="2.2"/><path d="M9 11h6l-1 4M9 11l-1 9m3-9l1 9"/></svg></span>
           <span>Ruku</span>
         </div>
         <div data-p="sujud">
-          <svg viewBox="0 0 24 24"><circle cx="18" cy="17" r="2"/><path d="M6 18l4-6 5 4m-9 2h13"/></svg>
+          <span class="siklus-ikon"><svg viewBox="0 0 24 24"><circle cx="18" cy="17" r="2"/><path d="M6 18l4-6 5 4m-9 2h13"/></svg></span>
           <span>Sujud</span>
         </div>
         <div data-p="duduk">
-          <svg viewBox="0 0 24 24"><circle cx="11" cy="6" r="2.2"/><path d="M11 9v6l5 3H8"/></svg>
+          <span class="siklus-ikon"><svg viewBox="0 0 24 24"><circle cx="11" cy="6" r="2.2"/><path d="M11 9v6l5 3H8"/></svg></span>
           <span>Duduk</span>
         </div>
       </div>
 
       <p class="status" id="status" aria-live="polite"></p>
-      <button id="btnMulaiSholat" class="mulaisholat" type="button" aria-pressed="false">
-        <svg class="ikon-mulai" viewBox="0 0 24 24" aria-hidden="true">
-          <path class="im-play" d="M12 3l2.6 5.4L20 11l-5.4 2.6L12 19l-2.6-5.4L4 11l5.4-2.6L12 3z"/>
-          <rect class="im-stop" x="6.5" y="6.5" width="11" height="11" rx="2.5"/>
-        </svg>
-        <span id="lblMulaiSholat">Mulai sholat</span>
-      </button>
+
+      <!-- Baris Kamera Depan/Belakang & Flash (terpisah dari rasio zoom) -->
+      <div class="baris-kamera" id="hadapBar">
+        <div class="hadap" role="group" aria-label="Pilih arah kamera">
+          <button id="hadapDepan" type="button" aria-pressed="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="3"/><circle cx="12" cy="10.5" r="2.2"/><path d="M8.5 16c.8-1.5 2-2.2 3.5-2.2s2.7.7 3.5 2.2"/></svg>
+            <span>Depan</span>
+          </button>
+          <button id="hadapBelakang" type="button" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A2.5 2.5 0 016.5 6h2l1.3-1.8h4.4L15.5 6h2A2.5 2.5 0 0120 8.5v8a2.5 2.5 0 01-2.5 2.5h-11A2.5 2.5 0 014 16.5v-8z"/><circle cx="12" cy="12.5" r="3.2"/></svg>
+            <span>Belakang</span>
+          </button>
+        </div>
+        <button id="btnFlash" class="flash-btn" type="button" aria-pressed="false" aria-label="Nyalakan flash">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4.5 13.5h6.5L10 22l9.5-12H13l0-8z"/></svg>
+          <span>Flash</span>
+        </button>
+      </div>
+
+      <!-- Tombol Utama & Sekunder (Gaya .tombol SairiPedia) -->
+      <div class="sp-aksi">
+        <button id="btnMulaiSholat" class="tombol tombol--aksen mulaisholat" type="button" aria-pressed="false">
+          <span id="lblMulaiSholat">Mulai sholat</span>
+        </button>
+        <div class="sp-aksi-sub">
+          <button id="btnKamera" class="tombol tombol--garis dk utama" type="button" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <g class="p"><path d="M4 8.5A2.5 2.5 0 016.5 6h2l1.3-1.8h4.4L15.5 6h2A2.5 2.5 0 0120 8.5v8a2.5 2.5 0 01-2.5 2.5h-11A2.5 2.5 0 014 16.5v-8z"/><circle cx="12" cy="12.5" r="3.2"/></g>
+              <rect class="q" x="6.5" y="6.5" width="11" height="11" rx="2.2"/>
+            </svg>
+            <span id="lblKamera">Kamera</span>
+          </button>
+          <button id="undo" class="tombol tombol--garis dk" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 13.5L4 9l4.5-4.5"/><path d="M4.5 9H14a5.5 5.5 0 010 11h-3.5"/></svg>
+            <span>Kurangi</span>
+          </button>
+          <button id="reset" class="tombol tombol--garis dk" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 108.5-8.5 8.5 8.5 0 00-6 2.5L3.5 8.5"/><path d="M3.5 3.5v5h5"/></svg>
+            <span>Ulangi</span>
+          </button>
+        </div>
+      </div>
+
       <p class="debug" id="debugKamera"></p>
     </section>
 
+    <!-- Kisi Ibadah Hari Ini (Gaya tabel bergaris SairiPedia) -->
     <button type="button" class="ringkas-hari" id="btnRingkasHari" aria-label="Lihat riwayat ibadah hari ini">
       <div class="rh-atas">
-        <span class="rh-judul">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.3 4.7 5.2.8-3.8 3.7.9 5.2L12 15l-4.6 2.4.9-5.2-3.8-3.7 5.2-.8L12 3z"/></svg>
-          Ibadah Hari Ini
-        </span>
+        <span class="rh-judul">Ibadah hari ini</span>
         <span class="rh-skor" id="rhSkor">0/5 tertunaikan</span>
       </div>
       <div class="rh-grid" id="rhGrid"></div>
     </button>
-
-    <!-- Bar terpisah: Kapsul Arah Kamera (Depan/Belakang) + Kapsul Flash tersendiri -->
-    <div class="baris-kamera" id="hadapBar">
-      <div class="hadap" role="group" aria-label="Pilih arah kamera">
-        <button id="hadapDepan" type="button" aria-pressed="true">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="3"/><circle cx="12" cy="10.5" r="2.2"/><path d="M8.5 16c.8-1.5 2-2.2 3.5-2.2s2.7.7 3.5 2.2"/></svg>
-          <span>Depan</span>
-        </button>
-        <button id="hadapBelakang" type="button" aria-pressed="false">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A2.5 2.5 0 016.5 6h2l1.3-1.8h4.4L15.5 6h2A2.5 2.5 0 0120 8.5v8a2.5 2.5 0 01-2.5 2.5h-11A2.5 2.5 0 014 16.5v-8z"/><circle cx="12" cy="12.5" r="3.2"/><circle cx="16.8" cy="9" r=".9" fill="currentColor" stroke="none"/></svg>
-          <span>Belakang</span>
-        </button>
-      </div>
-      <button id="btnFlash" class="flash-btn" type="button" aria-pressed="false" aria-label="Nyalakan flash">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4.5 13.5h6.5L10 22l9.5-12H13l0-8z"/></svg>
-        <span>Flash</span>
-      </button>
-    </div>
-
-    <footer class="dock bawah" aria-label="Kontrol utama">
-      <button id="undo" class="dk" type="button">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 13.5L4 9l4.5-4.5"/><path d="M4.5 9H14a5.5 5.5 0 010 11h-3.5"/></svg>
-        <span>Kurangi</span>
-      </button>
-      <button id="reset" class="dk" type="button">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 108.5-8.5 8.5 8.5 0 00-6 2.5L3.5 8.5"/><path d="M3.5 3.5v5h5"/></svg>
-        <span>Ulangi</span>
-      </button>
-      <button id="btnKamera" class="dk utama" type="button" aria-pressed="false">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <g class="p">
-            <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.7"/>
-            <circle cx="12" cy="12" r="4.2" fill="currentColor"/>
-          </g>
-          <rect class="q" x="6.5" y="6.5" width="11" height="11" rx="2.5"/>
-        </svg>
-        <span id="lblKamera">Kamera</span>
-      </button>
-      <button id="btnSuara" class="dk" type="button" aria-pressed="true">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9.5v5h3.8L13 18.5v-13L8.3 9.5H4.5z"/><path class="g" d="M16.2 8.8a4.8 4.8 0 010 6.4M18.8 6.5a8.2 8.2 0 010 11"/></svg>
-        <span>Suara</span>
-      </button>
-      <button id="btnMenu" class="dk" type="button">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><circle cx="16.75" cy="16.75" r="3.25"/></svg>
-        <span>Menu</span>
-      </button>
-    </footer>
   </main>
 
   <dialog class="sheet" id="sheet" closedby="any" aria-label="Menu aplikasi">
     <div class="lembar">
       <div class="handle" aria-hidden="true"></div>
       <div class="tab" id="tab">
-        <button type="button" data-tab="hasil" aria-pressed="true">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V11m7 8V5m7 14v-6"/></svg>
-          <span>Hasil</span>
-        </button>
-        <button type="button" data-tab="daerah" aria-pressed="false">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-5.5-4.8-5.5-9.2a5.5 5.5 0 1111 0C17.5 15.2 12 20 12 20z"/><circle cx="12" cy="10.8" r="2"/></svg>
-          <span>Daerah</span>
-        </button>
-        <button type="button" data-tab="suara" aria-pressed="false">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9.5v5h3.8L13 18.5v-13L8.3 9.5H4.5z"/><path d="M16.5 8.8a4.8 4.8 0 010 6.4"/></svg>
-          <span>Suara</span>
-        </button>
+        <button type="button" data-tab="hasil" aria-pressed="true">Hasil</button>
+        <button type="button" data-tab="daerah" aria-pressed="false">Daerah</button>
+        <button type="button" data-tab="suara" aria-pressed="false">Suara</button>
         <button type="button" id="tutup" class="x" aria-label="Tutup menu">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11m0-11l-11 11"/></svg>
         </button>
