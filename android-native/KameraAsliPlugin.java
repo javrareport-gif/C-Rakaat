@@ -195,6 +195,19 @@ public class KameraAsliPlugin extends Plugin {
             return;
         }
 
+        // Beberapa HP (Xiaomi/Oppo/Realme/Vivo) menyembunyikan ID lensa 0,6x dari getCameraIdList()
+        String[] extraIds = { "2", "3", "4", "5", "20", "21", "22", "23" };
+        for (String eid : extraIds) {
+            if (backIds.contains(eid)) continue;
+            try {
+                CameraCharacteristics ch = manager.getCameraCharacteristics(eid);
+                Integer lf = ch.get(CameraCharacteristics.LENS_FACING);
+                if (lf != null && lf == CameraCharacteristics.LENS_FACING_BACK) {
+                    backIds.add(eid);
+                }
+            } catch (Exception ignored) {}
+        }
+
         // Cari kamera belakang utama (yang punya rentang zoom terluas atau ID pertama)
         for (String id : backIds) {
             CameraCharacteristics ch = manager.getCameraCharacteristics(id);

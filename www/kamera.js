@@ -404,6 +404,7 @@
     }
 
     await bangunZoomBar();
+    if (nativeInfo && nativeInfo.camDebug) debug('cam: ' + nativeInfo.camDebug);
     if (!nativeInfo) setTimeout(function () { if (aktif && stream) bangunZoomBar(); }, 300);
 
     POSE.reset();
@@ -546,7 +547,7 @@
     if (!lm) {
       info('Badan belum terlihat. Geser HP atau mundur sedikit.');
       postur('cari', 'Mencari badan');
-      debug('');
+      debug(nativeInfo && nativeInfo.camDebug ? 'cam: ' + nativeInfo.camDebug : '');
       return false;
     }
 
@@ -557,7 +558,7 @@
     if (!res.valid) {
       info('Badan belum terlihat utuh dari samping. Geser HP atau mundur sedikit.');
       postur('cari', 'Badan belum utuh');
-      debug('');
+      debug(nativeInfo && nativeInfo.camDebug ? 'cam: ' + nativeInfo.camDebug : '');
       return false;
     }
 
