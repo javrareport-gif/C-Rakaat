@@ -13,11 +13,12 @@
     kalibMinSampel: 5,
     adaptifAlfa: 0.03,   // penyesuaian pelan baseline berdiri saat berdiri tegak bersih
     nullResetMs: 250,    // jeda transisi sebelum kandidat direset
+    batasJalanX: 1.35,   // batas kecepatan geser horizontal (panjang torso/detik) untuk tolak gerakan berjalan
     tahan: {
-      sujud: 220,
-      duduk: 180,        // cukup cepat menangkap duduk singkat di antara dua sujud
-      berdiri: 300,
-      ruku: 320
+      sujud: 380,
+      duduk: 240,        // cukup cepat menangkap duduk singkat di antara dua sujud
+      berdiri: 380,
+      ruku: 380
     },
     // Ambang klasifikasi (sudut dalam derajat dari vertikal: 0 = tegak, 90 = mendatar)
     // Fitur tinggi dinormalisasi terhadap panjang torso berdiri (baseTorso).
@@ -123,10 +124,12 @@
 
     var estTorso = shinDy / 0.85;
     var estHipY = ping ? ping.y * H : (lutut.y * H - shinDy * 0.9);
+    var estHipX = (ping ? ping.x : lutut.x) * W;
     return {
       terpotong: true,
       sudut: sudutKaki,
       pakai3D: false,
+      hipX: estHipX,
       hipY: estHipY,
       shoulderY: estHipY - estTorso,
       headY: estHipY - estTorso * 1.35,
@@ -181,6 +184,7 @@
       terpotong: false,
       sudut: sudut,
       pakai3D: pakai3D,
+      hipX: ping2.x * W,
       hipY: ping2.y * H,
       shoulderY: bahu2.y * H,
       headY: kep2.y * H,
@@ -198,6 +202,8 @@
     var sejak = 0;
     var nullSejak = 0;
     var stabil = null;
+    var prevHipX = null;
+    var prevNow = 0;
 
     function reset() {
       halus = null;
@@ -207,6 +213,8 @@
       sejak = 0;
       nullSejak = 0;
       stabil = null;
+      prevHipX = null;
+      prevNow = 0;
     }
 
     function median(arr) {
@@ -353,9 +361,8 @@
           return 'duduk';
         }
       } else {
-        // Fallback sebelum kalibrasi selesai: pakai relasi kepala-pinggul & sudut
-        if (kh <= 0.25 && s >= 35) return 'sujud';
-        if (s >= cfg.ruku.masukSudut && kh >= cfg.ruku.minHeadRelHip) return 'ruku';
+        // Sebelum kalibrasi berdiri terkunci: JANGAN PERNAH menebak sujud/ruku/duduk!
+        // Mencegah orang membungkuk menaruh HP / jalan ke sajadah terhitung sujud.
         if (s <= cfg.berdiri.masukSudut && kh >= 0.9) return 'berdiri';
       }
       return null;
@@ -364,13 +371,28 @@
     function prosesFrame(lm2d, lm3d, W, H, now) {
       var f = ekstrakFitur(lm2d, lm3d, W, H);
       if (!f) {
+        prevHipX = null;
         return { valid: false, label: null, stabil: stabil, berubah: false, kalibrasi: !!kalib, metrik: null };
       }
+
+      // Deteksi gerakan berjalan melintasi kamera (translasi horizontal cepat)
+      var sedangJalan = false;
+      if (prevHipX !== null && prevNow > 0 && now > prevNow) {
+        var dtS = Math.max(0.016, (now - prevNow) / 1000);
+        var skalaRef = base ? base.torso : Math.max(40, f.torso2d);
+        var vX = Math.abs(f.hipX - prevHipX) / skalaRef / dtS;
+        if (vX > cfg.batasJalanX) sedangJalan = true;
+      }
+      prevHipX = f.hipX;
+      prevNow = now;
+
       var m = halusi(f);
-      perbaruiKalibrasi(m, f, now);
-      if (!kalib) adaptasiBerdiri(m, f);
+      if (!sedangJalan) {
+        perbaruiKalibrasi(m, f, now);
+        if (!kalib) adaptasiBerdiri(m, f);
+      }
       var metrik = hitungMetrik(m);
-      var label = f.terpotong ? 'berdiri' : klasifikasi(metrik);
+      var label = sedangJalan ? null : (f.terpotong ? 'berdiri' : klasifikasi(metrik));
 
       var berubah = false;
       if (label === null) {
@@ -403,6 +425,7 @@
       kandidat = null;
       halus = null;
       nullSejak = 0;
+      prevHipX = null;
     }
 
     return {

@@ -10,13 +10,13 @@
   //  3. sujud lalu duduk lama tanpa sujud kedua (tasyahud, sujud kedua tak terbaca)
   //  4. ruku lalu badan hilang dari kamera, lalu muncul berdiri/duduk (sujud tak terlihat)
   //  5. ruku lagi tanpa sujud di antaranya (rakaat sebelumnya tak terbaca sama sekali)
-  var CFG = { berdiriLama: 1500, jedaDuduk: 7000, alarmBerdiri: 350, jedaAlarm: 10000, ruku2: 700, minJedaSujud: 350 };
+  var CFG = { berdiriLama: 2000, jedaDuduk: 7000, alarmBerdiri: 450, jedaAlarm: 10000, ruku2: 750, minJedaSujud: 380 };
 
   function buat(R) {
-    var j, sudahRuku, sempat, adaGap, sudahDuduk, stabil, tStabil, rukuCek, berdiriCek, terakhirAlarm, keluarSujud;
+    var j, sudahMulai, sudahRuku, sempat, adaGap, sudahDuduk, stabil, tStabil, rukuCek, berdiriCek, terakhirAlarm, keluarSujud;
 
     function reset() {
-      j = 0; sudahRuku = false; sempat = false; adaGap = false; sudahDuduk = false;
+      j = 0; sudahMulai = false; sudahRuku = false; sempat = false; adaGap = false; sudahDuduk = false;
       stabil = null; tStabil = 0; rukuCek = null; berdiriCek = null; terakhirAlarm = -1e9;
       keluarSujud = -1e9;
     }
@@ -33,7 +33,11 @@
       if (stabil === 'sujud' && label !== 'sujud') keluarSujud = now;
       stabil = label; tStabil = now;
       if (R.selesai()) { if (label === 'duduk') sudahDuduk = true; return; }
+      if (label === 'berdiri' || label === 'ruku') sudahMulai = true;
+
       if (label === 'sujud') {
+        // Sholat wajib diawali berdiri/ruku dulu; tolak sujud liar saat menaruh HP sebelum berdiri di sajadah
+        if (!sudahMulai) return;
         berdiriCek = null;
         if (j >= 1 && now - keluarSujud < CFG.minJedaSujud) return; // abaikan flicker singkat saat sujud 1
         j += 1;

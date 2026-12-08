@@ -25,6 +25,7 @@ import android.util.Base64;
 import android.util.Range;
 import android.util.SizeF;
 import android.view.Surface;
+import android.view.WindowManager;
 
 import androidx.annotation.NonNull;
 
@@ -443,28 +444,93 @@ public class KameraAsliPlugin extends Plugin {
         }
     }
 
-    private String yuvToJpegBase64(Image image) {
+    private int derajatLayar() {
+        try {
+            WindowManager wm = (WindowManager) getContext().getSystemService(Context.WINDOW_SERVICE);
+            if (wm != null && wm.getDefaultDisplay() != null) {
+                int r = wm.getDefaultDisplay().getRotation();
+                if (r == Surface.ROTATION_90) return 90;
+                if (r == Surface.ROTATION_180) return 180;
+                if (r == Surface.ROTATION_270) return 270;
+            }
+        } catch (Exception ignored) {}
+        return 0;
+    }
+
+    private int hitungRotasi() {
+        int deg = derajatLayar();
+        if (isFront) {
+            return (sensorOrientation + deg) % 360;
+        }
+        return (sensorOrientation - deg + 360) % 360;
+    }
+
+    private byte[] yuv420KeNv21(Image image) {
         Image.Plane[] planes = image.getPlanes();
         if (planes.length < 3) return null;
         int w = image.getWidth();
         int h = image.getHeight();
-        ByteBuffer yBuf = planes[0].getBuffer();
-        ByteBuffer uBuf = planes[1].getBuffer();
-        ByteBuffer vBuf = planes[2].getBuffer();
-        int ySize = yBuf.remaining();
-        int uSize = uBuf.remaining();
-        int vSize = vBuf.remaining();
-        byte[] nv21 = new byte[ySize + uSize + vSize];
-        yBuf.get(nv21, 0, ySize);
-        vBuf.get(nv21, ySize, vSize);
-        uBuf.get(nv21, ySize + vSize, uSize);
+        byte[] nv21 = new byte[w * h * 3 / 2];
+
+        // Salin bidang Y per baris sesuai rowStride
+        Image.Plane yPlane = planes[0];
+        ByteBuffer yBuf = yPlane.getBuffer();
+        int yRowStride = yPlane.getRowStride();
+        int yPixStride = yPlane.getPixelStride();
+        int pos = 0;
+        if (yPixStride == 1 && yRowStride == w) {
+            yBuf.get(nv21, 0, w * h);
+            pos = w * h;
+        } else {
+            byte[] yRow = new byte[yRowStride];
+            for (int row = 0; row < h; row++) {
+                yBuf.position(row * yRowStride);
+                int len = Math.min(yRowStride, yBuf.remaining());
+                yBuf.get(yRow, 0, len);
+                for (int col = 0; col < w; col++) {
+                    nv21[pos++] = yRow[col * yPixStride];
+                }
+            }
+        }
+
+        // Salin bidang V dan U menjadi NV21 (V lalu U selang-seling) sesuai rowStride & pixelStride
+        Image.Plane uPlane = planes[1];
+        Image.Plane vPlane = planes[2];
+        ByteBuffer uBuf = uPlane.getBuffer();
+        ByteBuffer vBuf = vPlane.getBuffer();
+        int uvRowStride = vPlane.getRowStride();
+        int uvPixStride = vPlane.getPixelStride();
+        int chromaH = h / 2;
+        int chromaW = w / 2;
+        byte[] vRow = new byte[uvRowStride];
+        byte[] uRow = new byte[uPlane.getRowStride()];
+
+        for (int row = 0; row < chromaH; row++) {
+            vBuf.position(row * uvRowStride);
+            vBuf.get(vRow, 0, Math.min(uvRowStride, vBuf.remaining()));
+            uBuf.position(row * uPlane.getRowStride());
+            uBuf.get(uRow, 0, Math.min(uPlane.getRowStride(), uBuf.remaining()));
+            int uPix = uPlane.getPixelStride();
+            for (int col = 0; col < chromaW; col++) {
+                nv21[pos++] = vRow[col * uvPixStride];
+                nv21[pos++] = uRow[col * uPix];
+            }
+        }
+        return nv21;
+    }
+
+    private String yuvToJpegBase64(Image image) {
+        int w = image.getWidth();
+        int h = image.getHeight();
+        byte[] nv21 = yuv420KeNv21(image);
+        if (nv21 == null) return null;
 
         YuvImage yuv = new YuvImage(nv21, ImageFormat.NV21, w, h, null);
         ByteArrayOutputStream rawJpg = new ByteArrayOutputStream();
         yuv.compressToJpeg(new Rect(0, 0, w, h), 75, rawJpg);
         byte[] bytes = rawJpg.toByteArray();
 
-        int rot = isFront ? ((sensorOrientation + 180) % 360) : sensorOrientation;
+        int rot = hitungRotasi();
         if (rot == 0 && !isFront) {
             return Base64.encodeToString(bytes, Base64.NO_WRAP);
         }

@@ -65,20 +65,22 @@ test('anti double-count sujud 1: flicker singkat < 350ms tidak dihitung sujud ke
   assert.equal(count(), 1);
 });
 
-test('jalur alternatif: sujud lalu berdiri lama 1,5 detik menghitung rakaat', () => {
+test('jalur alternatif: sujud lalu berdiri lama 2 detik menghitung rakaat', () => {
   const { H, count } = buatHarness(2);
   let t = 0;
+  H.masuk('berdiri', t += 500);
   H.masuk('sujud', t += 1000);
   H.masuk('berdiri', t += 2000);
-  H.tik(t + 1000);
+  H.tik(t + 1500);
   assert.equal(count(), 0);
-  H.tik(t + 1600);
+  H.tik(t + 2100);
   assert.equal(count(), 1);
 });
 
 test('jalur alternatif: sujud lalu duduk tasyahud 7 detik menghitung rakaat', () => {
   const { H, count } = buatHarness(2);
   let t = 0;
+  H.masuk('berdiri', t += 500);
   H.masuk('sujud', t += 1000);
   H.masuk('duduk', t += 2000);
   H.tik(t + 6500);
@@ -109,12 +111,23 @@ test('jalur alternatif: ruku lagi tanpa sujud menghitung rakaat sebelumnya', () 
 test('alarm rakaat berlebih berbunyi jika berdiri setelah selesai tanpa tasyahud', () => {
   const { H, count, alarms } = buatHarness(1);
   let t = 0;
+  H.masuk('berdiri', t += 500);
   H.masuk('sujud', t += 1000);
   H.masuk('duduk', t += 1500);
   H.masuk('sujud', t += 600);
   assert.equal(count(), 1);
 
   H.masuk('berdiri', t += 1500);
-  H.tik(t + 400);
+  H.tik(t + 500);
   assert.equal(alarms(), 1);
+});
+
+test('sujud liar sebelum pernah berdiri/ruku (saat taruh HP) wajib diabaikan', () => {
+  const { H, count } = buatHarness(2);
+  let t = 0;
+  H.masuk('sujud', t += 500);
+  H.masuk('duduk', t += 800);
+  H.masuk('sujud', t += 800);
+  assert.equal(H.sujud(), 0);
+  assert.equal(count(), 0);
 });

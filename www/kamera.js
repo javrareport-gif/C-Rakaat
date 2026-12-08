@@ -3,6 +3,7 @@
 
   var CFG = {
     fps: 15,            // frame yang dianalisis per detik
+    jedaSiap: 5000,     // waktu 5 detik jalan dari HP ke sajadah setelah ketuk Mulai sholat
     hadap: 'user'       // 'user' = kamera depan, 'environment' = kamera belakang
   };
 
@@ -60,6 +61,9 @@
   var elMulaiS = document.getElementById('btnMulaiSholat');
   var elLblMulai = document.getElementById('lblMulaiSholat');
   var hitungAktif = false; // true setelah tombol Mulai sholat ditekan
+  var siapSampai = 0;      // masa jeda jalan ke sajadah (deteksi belum menghitung)
+  var timerSiap = 0;
+  var intervalSiap = 0;
   var terakhirValid = 0;
   var elZoomPod = document.getElementById('zoomPod');
   var elZoomBar = document.getElementById('zoomBar');
@@ -104,7 +108,10 @@
       return {
         baseOptions: { modelAssetPath: 'models/pose_landmarker_full.task', delegate: delegate },
         runningMode: 'VIDEO',
-        numPoses: 1
+        numPoses: 1,
+        minPoseDetectionConfidence: 0.62,
+        minPosePresenceConfidence: 0.62,
+        minTrackingConfidence: 0.62
       };
     }
     try {
@@ -532,7 +539,7 @@
       }
       terakhirValid = now;
     }
-    if (hitungAktif) HIT.tik(now);
+    if (hitungAktif && Date.now() >= siapSampai) HIT.tik(now);
   }
 
   function analisis2(lm, lm3, now) {
@@ -553,6 +560,15 @@
 
     var pk = rata(lm, SISI.kiri) >= rata(lm, SISI.kanan) ? SISI.kiri : SISI.kanan;
     gambar(lm, pk, W, Ht);
+
+    var sedangJeda = hitungAktif && Date.now() < siapSampai;
+    if (sedangJeda) {
+      var sisa = Math.max(1, Math.ceil((siapSampai - Date.now()) / 1000));
+      info('Menuju sajadah... deteksi aktif dalam ' + sisa + ' detik.');
+      postur('cari', 'Siap-siap ' + sisa + ' dtk');
+      debug(nativeInfo && nativeInfo.camDebug ? 'cam: ' + nativeInfo.camDebug : '');
+      return true;
+    }
 
     var res = POSE.prosesFrame(lm, lm3, W, Ht, now);
     if (!res.valid) {
@@ -576,7 +592,7 @@
 
   function saatStabil(label, now) {
     var R = window.Rakaat;
-    if (!R || !hitungAktif) return; // sebelum Mulai sholat: hanya tampil, tidak menghitung
+    if (!R || !hitungAktif || Date.now() < siapSampai) return; // selama jeda jalan ke sajadah: tidak menghitung
     if (window.Riwayat) window.Riwayat.postur(label);
     HIT.masuk(label, now);
     // Setelah selesai, kamera tetap berjaga 1 menit untuk mendeteksi rakaat berlebih
@@ -596,13 +612,21 @@
     if (window.Rakaat) window.Rakaat.segarkan();
   }
 
+  function bersihkanTimerSiap() {
+    clearTimeout(timerSiap);
+    clearInterval(intervalSiap);
+    siapSampai = 0;
+  }
+
   function hentiSholat() {
+    bersihkanTimerSiap();
     hitungAktif = false; POSE.reset(); HIT.reset();
+    perbaruiSujudUI();
     if (window.Riwayat) window.Riwayat.batal();
     perbaruiMulaiS();
   }
 
-  // Tombol Mulai sholat: buka kamera kalau belum, lalu mulai menghitung
+  // Tombol Mulai sholat: buka kamera kalau belum, beri jeda 5 detik jalan ke sajadah, lalu mulai menghitung
   async function mulaiSholat() {
     if (window.Suara) window.Suara.buka();
     if (sibuk) return;
@@ -613,13 +637,34 @@
       if (!aktif) return;
     }
     if (window.Rakaat && window.Rakaat.ulang) window.Rakaat.ulang();
+    bersihkanTimerSiap();
     POSE.reset(); HIT.reset();
+    perbaruiSujudUI();
     terakhirValid = 0;
     clearTimeout(timerMati);
     if (window.Riwayat) window.Riwayat.batal();
     hitungAktif = true;
-    if (window.Suara && window.Suara.mulai) window.Suara.mulai();
+    siapSampai = Date.now() + CFG.jedaSiap;
     perbaruiMulaiS();
+
+    function cetakHitungMundur() {
+      if (!hitungAktif || Date.now() >= siapSampai) return;
+      var s = Math.max(1, Math.ceil((siapSampai - Date.now()) / 1000));
+      info('Menuju sajadah... deteksi aktif dalam ' + s + ' detik.');
+      postur('cari', 'Siap-siap ' + s + ' dtk');
+    }
+    cetakHitungMundur();
+    intervalSiap = setInterval(cetakHitungMundur, 400);
+    timerSiap = setTimeout(function () {
+      clearInterval(intervalSiap);
+      if (!hitungAktif) return;
+      siapSampai = 0;
+      POSE.reset();
+      HIT.reset();
+      terakhirValid = 0;
+      if (window.Suara && window.Suara.mulai) window.Suara.mulai();
+      info('Deteksi aktif. Berdiri tegak untuk kalibrasi, lalu takbir.');
+    }, CFG.jedaSiap);
   }
 
   function resetSiklus() { HIT.reset(); perbaruiSujudUI(); }
